@@ -1,15 +1,16 @@
-"""Draws res/snipt.ico: the site's active tile, orange with ink corner brackets. Every edge sits on a whole pixel."""
+"""Draws res/snipt.ico: the site's active tile, orange with ink corner brackets. Every edge sits on a whole pixel.
+Also docs/icon.png, large and without the ink edge, for places that cut pictures round."""
 import os, struct, zlib
 
 INK, ORANGE = (13, 13, 13, 255), (255, 74, 28, 255)
 
-def png(size):
+def png(size, framed=True):
     px = [[ORANGE] * size for _ in range(size)]
     def rect(x0, y0, x1, y1, c):
         for y in range(y0, y1):
             for x in range(x0, x1):
                 px[y][x] = c
-    edge = max(1, round(size / 32))
+    edge = max(1, round(size / 32)) if framed else 0
     rect(0, 0, size, edge, INK); rect(0, size - edge, size, size, INK)
     rect(0, 0, edge, size, INK); rect(size - edge, 0, size, size, INK)
     inset, thick, arm = round(size * 0.22), max(2, round(size * 0.1)), max(4, round(size * 0.22))
@@ -27,7 +28,10 @@ out, offset = struct.pack("<HHH", 0, 1, len(sizes)), 6 + 16 * len(sizes)
 for s, data in zip(sizes, images):
     out += struct.pack("<BBBBHHII", s % 256, s % 256, 0, 0, 1, 32, len(data), offset)
     offset += len(data)
-path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "res", "snipt.ico")
+here = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(here, "..", "docs", "icon.png"), "wb") as f:
+    f.write(png(512, framed=False))
+path = os.path.join(here, "..", "res", "snipt.ico")
 with open(path, "wb") as f:
     f.write(out + b"".join(images))
 print("wrote", os.path.normpath(path), len(out) + sum(map(len, images)), "bytes")

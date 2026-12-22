@@ -386,13 +386,14 @@ void Surface::Draw(Icon icon, const RECT& box, float size, Argb colour, float st
 // SNIPT in heavy wide strokes to sit beside KASHKOOL. The I is a cut line, the way the site plays with its O.
 void Surface::Wordmark(float x, float y, float height, Argb ink)
 {
-    static ComPtr<ID2D1PathGeometry> letters, cut;
+    static ComPtr<ID2D1PathGeometry> letters, slope, cut;
     static ComPtr<ID2D1StrokeStyle> dashes;
     if (!letters)
     {
         letters = ParsePath(L"M28 5H10.5A5.5 5.5 0 0 0 10.5 16H20.5A5.5 5.5 0 0 1 20.5 27H3"
-                            L"M39 32V0M42 4L61 28M64 32V0"
-                            L"M94 32V5H110A6.5 6.5 0 0 1 110 18H94M121 5H149M135 5V32", false);
+                            L"M39 32V0M64 32V0"
+                            L"M94 32V5H110A6.5 6.5 0 0 1 110 18H94M124 5H152M138 5V32", false);
+        slope = ParsePath(L"M34 0H46.5L69 32H56.5Z", true); // of the N, from corner to corner
         cut = ParsePath(L"M79 0V32", false);
         float pattern[] = { 0.7f, 0.55f };
         D2D()->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_FLAT, D2D1_CAP_STYLE_FLAT, D2D1_CAP_STYLE_FLAT,
@@ -401,6 +402,7 @@ void Surface::Wordmark(float x, float y, float height, Argb ink)
     D2D1_MATRIX_3X2_F old;
     rt->SetTransform(Place(rt.Get(), height / 32, x, y, &old));
     rt->DrawGeometry(letters.Get(), Brush(ink), 10);
+    rt->FillGeometry(slope.Get(), Brush(ink));
     rt->DrawGeometry(cut.Get(), Brush(kAccent), 10, dashes.Get());
     rt->SetTransform(old);
 }

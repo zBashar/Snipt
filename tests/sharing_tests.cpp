@@ -1041,6 +1041,13 @@ int Pictures(const wchar_t* folder)
         s.End();
         save(*Crop(*s.ToImage(), tile), L"record");
     }
+    {   // The logo alone, in the size GitHub shows when someone shares the link
+        Surface s;
+        paper(s, 1280, 640, 2.5f);
+        const float high = 188, wide = 152 * high / 32;
+        s.Wordmark(roundf((1280 - wide) / 2), roundf((640 - high) / 2), high, kInk);
+        done(s, L"logo");
+    }
     {   // The banner
         settings.copyRightAway = true;
         Widget menu;

@@ -117,7 +117,7 @@ void Widget::Render()
     // Header, on graph paper
     int header = Px(kHeader);
     back.Paper(Box(0, 0, size.cx, header), scale);
-    float markHeight = roundf(17 * scale), markWidth = 149 * markHeight / 32;
+    float markHeight = roundf(17 * scale), markWidth = 152 * markHeight / 32;
     back.Wordmark(settings.arabic ? size.cx - 14 * scale - markWidth : 14 * scale, roundf((header - markHeight) / 2), markHeight, c.ink);
     int side = Px(30), top = (header - side) / 2, x = size.cx - Px(14) - side;
     IconButton(Box(x, top, side, side), Icon::Close, Close);
