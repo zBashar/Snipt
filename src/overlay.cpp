@@ -4,7 +4,7 @@
 #include <emmintrin.h>
 #endif
 
-static const Argb swatches[] = { 0xFFFF4A1C, 0xFF2F6FED, 0xFF2E9E5B, 0xFFFFD400, 0xFF0D0D0D, 0xFFFFFFFF };
+static const Argb swatches[] = { kOrangeInk, 0xFF2F6FED, 0xFF2E9E5B, 0xFFFFD400, 0xFF0D0D0D, 0xFFFFFFFF };
 static const int swatchCount = ARRAYSIZE(swatches);
 
 // ---------------------------------------------------------------- opening
@@ -1177,16 +1177,16 @@ void Overlay::Render(const RECT& wanted)
                 RECT inside = Grow(badge, 0);
                 inside.left += Px(10);
                 inside.right -= Px(10);
-                back.Write(dimensions, inside, 13 * scale, kAccent, Align::Left, Face::Mono);
+                back.Write(dimensions, inside, 13 * scale, Accent(), Align::Left, Face::Mono);
                 back.Write(word, inside, 12 * scale, kPaper, Align::Right);
             }
-            else back.Write(dimensions, badge, 13 * scale, kAccent, Align::Centre, Face::Mono);
+            else back.Write(dimensions, badge, 13 * scale, Accent(), Align::Centre, Face::Mono);
         }
     }
     if (stage == Stage::Hover)
     {
-        back.Fill(Box(r.left, mouse.y, W(r), 1), kAccent);
-        back.Fill(Box(mouse.x, r.top, 1, H(r)), kAccent);
+        back.Fill(Box(r.left, mouse.y, W(r), 1), Accent());
+        back.Fill(Box(mouse.x, r.top, 1, H(r)), Accent());
     }
     if (hint && stage == Stage::Hover)
     {
@@ -1215,7 +1215,7 @@ void Overlay::DrawFrame(const RECT& s)
         for (int i = 0; i <= H(s); i += 10) back.Fill(Box(s.left - 2 * t - Px(i % 100 == 0 ? 10.f : i % 50 == 0 ? 7.f : 4.f), s.top + i, Px(i % 100 == 0 ? 10.f : i % 50 == 0 ? 7.f : 4.f), t), kPaper);
     }
     back.Frame(Grow(s, 2 * t), kInk, t);
-    back.Frame(Grow(s, t), kAccent, t);
+    back.Frame(Grow(s, t), Accent(), t);
     if (stage != Stage::Ready || grab == MoveArea) return;
     int half = Px(4);
     int xs[] = { s.left, (s.left + s.right) / 2, s.right }, ys[] = { s.top, (s.top + s.bottom) / 2, s.bottom };
@@ -1224,7 +1224,7 @@ void Overlay::DrawFrame(const RECT& s)
         if (i == 4 || (i % 3 == 1 && W(s) < Px(48)) || (i / 3 == 1 && H(s) < Px(48))) continue;
         RECT box = Box(xs[i % 3] - half, ys[i / 3] - half, 2 * half + 1, 2 * half + 1);
         back.Fill(box, kInk);
-        back.Fill(Grow(box, -t), kAccent);
+        back.Fill(Grow(box, -t), Accent());
     }
 }
 
@@ -1269,7 +1269,7 @@ void Overlay::DrawLoupe()
         }
     RECT centre = Box(box.left + 1 + 8 * cell, box.top + 1 + 8 * cell, cell, cell);
     back.Frame(Grow(centre, 2), kInk);
-    back.Frame(Grow(centre, 1), kAccent);
+    back.Frame(Grow(centre, 1), Accent());
 
     RECT strip = { box.left + 1, box.bottom - Px(26), box.right - 1, box.bottom - 1 };
     back.Fill(strip, c.panel);
@@ -1374,7 +1374,7 @@ void Overlay::DrawBar(const RECT& r)
         back.Fill(box, kInk);
         RECT inside = { box.left + Px(10), box.top, box.right - Px(10), box.bottom };
         back.Write(L(item.name), inside, 12 * scale, kPaper, settings.arabic ? Align::Right : Align::Left);
-        back.Write(item.key, inside, 12 * scale, kAccent, settings.arabic ? Align::Left : Align::Right, Face::Mono);
+        back.Write(item.key, inside, 12 * scale, Accent(), settings.arabic ? Align::Left : Align::Right, Face::Mono);
     }
 }
 

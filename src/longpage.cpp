@@ -21,7 +21,7 @@ struct Progress : Window
         Align start = settings.arabic ? Align::Right : Align::Left, end = settings.arabic ? Align::Left : Align::Right;
         back.Begin();
         back.Fill(all, kInk);
-        back.Write(wstring(L(S::Scrolling)) + L"  " + std::to_wstring(reached.load()), inside, 13 * scale, kAccent, start);
+        back.Write(wstring(L(S::Scrolling)) + L"  " + std::to_wstring(reached.load()), inside, 13 * scale, Accent(), start);
         back.Write(L(S::StopScrolling), inside, 13 * scale, kPaper, end);
         back.End();
         Dirty();

@@ -45,7 +45,7 @@ void Toast::Render()
     back.Fill(Box(0, 0, size.cx, size.cy), c.panel);
     RECT tile = flip(Box(Px(12), Px(12), Px(44), Px(44)));
     const bool wait = note.kind == ToastKind::Wait;
-    back.Fill(tile, kInk);
+    back.Fill(tile, c.ink);
     if (note.image)
     {
         // A square cut from the middle of the capture, scaled down.
@@ -58,9 +58,9 @@ void Toast::Render()
     else
     {
         const bool bad = note.kind == ToastKind::Problem, video = !note.file.empty(), link = !note.link.empty();
-        back.Fill(Grow(tile, -1), swatch ? swatch : wait ? kAccent : bad ? kPink.fill : video ? kOrange.fill : link ? kCyan.fill : kGreen.fill);
+        back.Fill(Grow(tile, -1), swatch ? swatch : wait ? c.accent : bad ? kPink.Fill() : video ? kOrange.Fill() : link ? kCyan.Fill() : kGreen.Fill());
         if (wait) back.Write(note.text, tile, (note.text.size() > 2 ? 14 : 22) * scale, kInk, Align::Centre);
-        else if (!swatch) back.Draw(bad ? Icon::Alert : video ? Icon::Video : link ? Icon::Link : Icon::Check, tile, 22 * scale, bad ? kPink.line : video ? kOrange.line : link ? kCyan.line : kGreen.line, 2);
+        else if (!swatch) back.Draw(bad ? Icon::Alert : video ? Icon::Video : link ? Icon::Link : Icon::Check, tile, 22 * scale, bad ? kPink.Line() : video ? kOrange.Line() : link ? kCyan.Line() : kGreen.Line(), 2);
     }
     const auto actions = Actions();
     const int textRight = size.cx - Px(12) - (int)actions.size() * Px(40);
@@ -236,9 +236,10 @@ LRESULT Outline::On(UINT message, WPARAM w, LPARAM l)
     if (message != WM_PAINT) return Window::On(message, w, l);
     PAINTSTRUCT paint;
     HDC dc = BeginPaint(hwnd, &paint);
-    HBRUSH orange = CreateSolidBrush(RGB(0xFF, 0x4A, 0x1C));
-    FillRect(dc, &paint.rcPaint, orange);
-    DeleteObject(orange);
+    const Argb accent = Accent();
+    HBRUSH brush = CreateSolidBrush(RGB(accent >> 16 & 255, accent >> 8 & 255, accent & 255));
+    FillRect(dc, &paint.rcPaint, brush);
+    DeleteObject(brush);
     EndPaint(hwnd, &paint);
     return 0;
 }

@@ -102,7 +102,7 @@ static void TestCodes()
         for (float dot : { 2.f, 3.f, 4.5f, 8.f }) CHECK(reads(DrawCode(which, dot, 0, 0, 0xFF000000, 0xFFFFFFFF), which));
         for (float degrees : { 7.f, 45.f, 90.f, 163.f, 270.f }) CHECK(reads(DrawCode(which, 5, degrees, 0, 0xFF000000, 0xFFFFFFFF), which));
         CHECK(reads(DrawCode(which, 5, 0, 0, 0xFFE8E8E2, 0xFF171716), which)); // light on dark
-        CHECK(reads(DrawCode(which, 5, 0, 0, 0xFFFF4A1C, 0xFFE6E6E1), which)); // in the brand's colours
+        CHECK(reads(DrawCode(which, 5, 0, 0, 0xFFD97757, 0xFFE6E6E1), which)); // in the brand's colours
         CHECK(reads(DrawCode(which, 6, 12, 0.25f, 0xFF202020, 0xFFF0F0F0), which)); // a photo of one, from below
     }
     // Two next to each other on a busy page, in reading order
@@ -1041,10 +1041,21 @@ int Pictures(const wchar_t* folder)
         s.Create(1600, 900);
         s.Begin();
         Put(s, *Desktop(1600, 900, 1), 0, 0);
-        s.Frame(Grow(window, 2), kAccent, 2);
+        s.Frame(Grow(window, 2), Accent(), 2);
         Put(s, *bar.back.ToImage(), (window.left + window.right - bar.back.w) / 2, window.bottom + 12);
         s.End();
         save(*Crop(*s.ToImage(), tile), L"record");
+    }
+    for (bool night : { false, true }) // the menu: English by day, Arabic by night
+    {
+        settings.copyRightAway = true;
+        settings.arabic = settings.dark = night;
+        settings.folder = L"C:\\Users\\Someone\\Pictures\\Snipt";
+        Widget menu;
+        menu.open = true;
+        menu.Render();
+        save(*menu.back.ToImage(), night ? L"widget-arabic" : L"widget");
+        settings.arabic = settings.dark = false;
     }
     {   // The logo alone, in the size GitHub shows when someone shares the link
         Surface s;

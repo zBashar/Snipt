@@ -114,7 +114,7 @@ ImageRef Mount(const Image& picture, const Backdrop& look, float scale, const Im
     // The ground
     const Colour own = look.style == 6 ? FromPicture(plain ? *plain : picture) : Colour{};
     const int grid = std::max(8, (int)roundf(16 * scale));
-    static const Argb dawn[] = { 0xFFFF7A45, 0xFFFFB38A, 0xFFF3C6D8, 0xFFC9C4F2 }, sea[] = { 0xFF0E7C86, 0xFF2F9FC4, 0xFF7FC4EE, 0xFFD3EAF7 };
+    static const Argb dawn[] = { 0xFFD97757, 0xFFEDAE95, 0xFFF0CDD6, 0xFFCBC6F0 }, sea[] = { 0xFF0E7C86, 0xFF2F9FC4, 0xFF7FC4EE, 0xFFD3EAF7 };
     // Below what the eye can tell apart, but it keeps a slow change of colour from showing as stripes
     auto grain = [](int x, int y) { uint32_t n = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u; n = (n ^ (n >> 13)) * 1274126177u; return ((n ^ (n >> 16)) & 255) / 255.f - 0.5f; };
 
@@ -149,8 +149,8 @@ ImageRef Mount(const Image& picture, const Backdrop& look, float scale, const Im
             switch (look.style)
             {
             case 1: c = Of(line ? 0xFFCBCBC6 : 0xFFD8D8D3); break; // the site's graph paper
-            case 2: c = Of(line ? 0xFF1C1C1A : 0xFF0D0D0D); break;
-            case 3: c = Of(line ? 0xFFF2451A : 0xFFFF4A1C); break;
+            case 2: c = Of(line ? 0xFF1D1D1B : 0xFF070707); break;
+            case 3: c = Of(line ? 0xFFCF6E4F : 0xFFD97757); break;
             case 4:
             case 5:
             {

@@ -57,7 +57,8 @@ For Windows 10 and 11, 64-bit. Updates arrive by themselves, and you can turn th
 - Any snip that fits your screen can go back into the tools
 
 **Make it yours**
-- English and Arabic, laid out from right to left where it should be, in light and dark
+- English and Arabic, laid out from right to left where it should be
+- Light with orange, or black with green
 - Copy at once or show the tools first, your own shortcuts, your own folder
 - Updates that check their download before using it
 
@@ -76,7 +77,7 @@ wheel down for something smaller, such as one row or one card, and up for someth
 Drag the menu by its header if it is in the way. The next time it is back in its corner. Point at a button and the menu says what
 it does. The sliders button unfolds the settings:
 
-<img src="docs/widget.png" width="336" alt="The Snipt menu with settings open"> <img src="docs/widget-arabic.png" width="336" alt="The Snipt menu in Arabic">
+<img src="docs/widget.png" width="336" alt="The Snipt menu with settings open"> <img src="docs/widget-arabic.png" width="336" alt="The same menu in Arabic, in dark mode">
 
 **After a snip** a note appears in the corner for a few seconds. Drag it into another program, or use its buttons: Edit brings the snip
 back with all the tools, Pin keeps it on top, Save puts it in your folder. The clock button in the menu opens your recent snips, where a

@@ -105,8 +105,8 @@ void History::Render()
         if (const ImageRef& image = thumbs[i]) back.DrawImage(*image, picture);
         else
         {
-            back.Fill(picture, Moving(snip) ? kOrange.fill : c.soft);
-            if (Moving(snip)) back.Draw(Icon::Video, picture, 24 * scale, kOrange.line, 2);
+            back.Fill(picture, Moving(snip) ? kOrange.Fill() : c.soft);
+            if (Moving(snip)) back.Draw(Icon::Video, picture, 24 * scale, kOrange.Line(), 2);
         }
         if (Moving(snip) && thumbs[i]) // a still from a recording needs to say what it is
         {
@@ -125,7 +125,7 @@ void History::Render()
             {
                 const RECT r = Flip(Box(ax, y + thumb - Px(30), Px(26), Px(26)));
                 const bool lit = hot == IdOf(i, a.what);
-                back.Fill(r, kInk);
+                back.Fill(r, c.ink);
                 back.Fill(Grow(r, -1), lit ? c.accent : c.panel);
                 back.Draw(a.icon, r, 14 * scale, lit ? c.accentInk : c.ink);
                 zones.push_back({ r, IdOf(i, a.what) });

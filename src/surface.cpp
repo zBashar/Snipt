@@ -403,19 +403,23 @@ void Surface::Wordmark(float x, float y, float height, Argb ink)
     rt->SetTransform(Place(rt.Get(), height / 32, x, y, &old));
     rt->DrawGeometry(letters.Get(), Brush(ink), 10);
     rt->FillGeometry(slope.Get(), Brush(ink));
-    rt->DrawGeometry(cut.Get(), Brush(kAccent), 10, dashes.Get());
+    rt->DrawGeometry(cut.Get(), Brush(Accent()), 10, dashes.Get());
     rt->SetTransform(old);
 }
 
 // ---------------------------------------------------------------- palette, copied from the site's stylesheet
 
-const Tint kBlue = { 0xFF2F6FED, 0xFFDCE8FF }, kViolet = { 0xFF7C4DDB, 0xFFE9DFFB }, kPink = { 0xFFD92D5A, 0xFFFBDDE5 },
-           kTeal = { 0xFF0E9384, 0xFFD5F2EE }, kAmber = { 0xFFC46A06, 0xFFFCEBCF }, kCyan = { 0xFF0B87A8, 0xFFD6EFF6 },
-           kGreen = { 0xFF2E9E5B, 0xFFDDF3E4 }, kSlate = { 0xFF5B6472, 0xFFE9ECF1 }, kOrange = { 0xFFD9532B, 0xFFFBE3D9 };
+const Tint kBlue = { 0xFF2F6FED, 0xFFDCE8FF, 0xFF86ABF5, 0xFF223251 }, kViolet = { 0xFF7C4DDB, 0xFFE9DFFB, 0xFFB398EA, 0xFF36294C },
+           kPink = { 0xFFD92D5A, 0xFFFBDDE5, 0xFFE9859F, 0xFF4F202B }, kTeal = { 0xFF0E9384, 0xFFD5F2EE, 0xFF73C0B8, 0xFF1A3B36 },
+           kAmber = { 0xFFC46A06, 0xFFFCEBCF, 0xFFDDA96F, 0xFF493015 }, kCyan = { 0xFF0B87A8, 0xFFD6EFF6, 0xFF71B9CD, 0xFF19383F },
+           kGreen = { 0xFF2E9E5B, 0xFFDDF3E4, 0xFF86C7A0, 0xFF223E2B }, kSlate = { 0xFF5B6472, 0xFFE9ECF1, 0xFFA0A5AD, 0xFF2E2F31 },
+           kOrange = { 0xFFD9532B, 0xFFFBE3D9, 0xFFE99B84, 0xFF4F2A1E };
+Argb Tint::Line() const { return settings.dark ? darkLine : line; }
+Argb Tint::Fill() const { return settings.dark ? darkFill : fill; }
 
 const Palette& Colours()
 {
-    static const Palette light = { 0xFFD8D8D3, 0xFFE6E6E1, 0xFFCBCBC5, 0xFFCBCBC6, 0xFF0D0D0D, 0xFF55554F, 0xFFFF4A1C, 0xFF0D0D0D };
-    static const Palette dark = { 0xFF0E0E0D, 0xFF171716, 0xFF262624, 0xFF1D1D1B, 0xFFE8E8E2, 0xFF9A9A93, 0xFFFF4A1C, 0xFF0D0D0D };
+    static const Palette light = { 0xFFD8D8D3, 0xFFE6E6E1, 0xFFCBCBC5, 0xFFCBCBC6, 0xFF0D0D0D, 0xFF55554F, 0xFFD97757, 0xFF0D0D0D };
+    static const Palette dark = { 0xFF070707, 0xFF141414, 0xFF242424, 0xFF1D1D1B, 0xFFE8E8E2, 0xFF9A9A93, 0xFF6EE81C, 0xFF070707 };
     return settings.dark ? dark : light;
 }

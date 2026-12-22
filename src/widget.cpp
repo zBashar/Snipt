@@ -139,9 +139,9 @@ void Widget::Render()
         bool lit = beside && mode == tiles[i].command, over = hot == id || focus == id || lit;
         if (over) back.Fill(at, lit ? c.accent : c.raise);
         RECT icon = Flip(Box(cell.left + Px(10), y + (tileHeight - Px(28)) / 2, Px(28), Px(28)));
-        back.Fill(icon, over && !lit ? c.accent : kInk);
-        back.Fill(Grow(icon, -1), over && !lit ? c.accent : tiles[i].tint->fill);
-        back.Draw(tiles[i].icon, icon, 16 * scale, over && !lit ? c.accentInk : tiles[i].tint->line);
+        back.Fill(icon, over && !lit ? c.accent : c.ink);
+        back.Fill(Grow(icon, -1), over && !lit ? c.accent : tiles[i].tint->Fill());
+        back.Draw(tiles[i].icon, icon, 16 * scale, over && !lit ? c.accentInk : tiles[i].tint->Line());
         back.Write(L(tiles[i].name), Flip({ cell.left + Px(44), y, cell.right - Px(4), y + tileHeight }), 12 * scale, lit ? c.accentInk : c.ink,
             settings.arabic ? Align::Right : Align::Left, Face::Ui, true);
         if (column) back.Fill(Flip(Box(left, y, 1, tileHeight)), c.ink);
@@ -159,9 +159,9 @@ void Widget::Render()
         zones.push_back({ row, Video });
         RECT icon = Flip(Box(Px(10), y + (videoHeight - Px(28)) / 2, Px(28), Px(28)));
         bool lit = (over || rolling) && !chosen;
-        back.Fill(icon, lit ? c.accent : kInk);
-        back.Fill(Grow(icon, -1), lit ? c.accent : kOrange.fill);
-        back.Draw(rolling ? Icon::StopSquare : Icon::Video, icon, 16 * scale, lit ? c.accentInk : kOrange.line);
+        back.Fill(icon, lit ? c.accent : c.ink);
+        back.Fill(Grow(icon, -1), lit ? c.accent : kOrange.Fill());
+        back.Draw(rolling ? Icon::StopSquare : Icon::Video, icon, 16 * scale, lit ? c.accentInk : kOrange.Line());
         const int lines[] = { 1080, 1440, 2160 }, using_ = VideoLines(screen);
         auto name = [&](int i) { return std::to_wstring(lines[i]) + L"p"; };
         int widths[3], total = -2, height = Px(26);

@@ -137,9 +137,10 @@ wstring Fill(S id, const wstring& value); // the words with # replaced
 // ---------------------------------------------------------------- look: Kashkool's tokens
 struct Palette { Argb bg, panel, raise, soft, ink, muted, accent, accentInk; };
 const Palette& Colours();
-struct Tint { Argb line, fill; };
+struct Tint { Argb line, fill, darkLine, darkFill; Argb Line() const; Argb Fill() const; };
 extern const Tint kBlue, kViolet, kPink, kTeal, kAmber, kCyan, kGreen, kSlate, kOrange;
-const Argb kInk = 0xFF0D0D0D, kPaper = 0xFFE6E6E1, kAccent = 0xFFFF4A1C;
+const Argb kInk = 0xFF0D0D0D, kPaper = 0xFFE6E6E1, kOrangeInk = 0xFFD97757; // the last one for drawing, the same in both themes
+inline Argb Accent() { return Colours().accent; } // orange in light, green in dark
 
 enum class Icon
 {
@@ -194,7 +195,7 @@ enum class Tool { Select, Arrow, Line, Rectangle, Ellipse, Pen, Highlighter, Tex
 struct Shape
 {
     Tool kind = Tool::Select;
-    Argb colour = kAccent;
+    Argb colour = kOrangeInk;
     float size = 1;
     int number = 0;
     std::vector<Pt> points;

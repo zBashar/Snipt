@@ -2,7 +2,7 @@
 Also docs/icon.png, large and without the ink edge, for places that cut pictures round."""
 import os, struct, zlib
 
-INK, ORANGE = (13, 13, 13, 255), (255, 74, 28, 255)
+INK, ORANGE = (13, 13, 13, 255), (217, 119, 87, 255)
 
 def png(size, framed=True):
     px = [[ORANGE] * size for _ in range(size)]
