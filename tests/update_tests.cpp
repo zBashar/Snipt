@@ -24,6 +24,7 @@ int UpdateTest(const wchar_t* folder, const wchar_t* port)
             { L"/wrongversion", L"1.0.0", UpdateResult::Refused }, // Snipt, but not the version it claims
             { L"/cutoff", L"1.0.0", UpdateResult::Unreachable },   // the line drops half way
             { L"/good", L"1.0.0", UpdateResult::Ready },
+            { L"/capitals", L"1.0.0", UpdateResult::Ready },       // the project's name in other capitals is still the project
         };
         for (auto& c : cases)
         {

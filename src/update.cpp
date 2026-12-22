@@ -139,8 +139,9 @@ UpdateResult Update(const wstring& page, const wstring& downloads, const wstring
         }
     }
     catch (const winrt::hresult_error&) { return UpdateResult::Refused; }
-    // Only ever from this project's own releases, and only with a fingerprint to check it by.
-    if (url.rfind(downloads, 0) != 0 || digest.rfind(L"sha256:", 0) != 0) return UpdateResult::Refused;
+    // Only ever from this project's own releases, and only with a fingerprint to check it by. Capitals do not matter: GitHub
+    // ignores them in names, but spells its links the way the project is spelled that day.
+    if (_wcsnicmp(url.c_str(), downloads.c_str(), downloads.size()) != 0 || digest.rfind(L"sha256:", 0) != 0) return UpdateResult::Refused;
 
     if (Fetch(url, body, 64 << 20) != 200) return UpdateResult::Unreachable;
     if (body.size() != (size_t)size || digest != L"sha256:" + Sha256(body)) return UpdateResult::Refused;

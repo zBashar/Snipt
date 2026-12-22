@@ -35,6 +35,7 @@ class GitHub(http.server.BaseHTTPRequestHandler):
             "/elsewhere": release("v" + LATER, new, sha(new), "/other/good"), "/nodigest": release("v" + LATER, new), "/tampered": release("v" + LATER, new, sha(old)),
             "/notsnipt": release("v" + LATER, b"MZ something else", sha(b"MZ something else"), "/download/junk"), "/wrongversion": release("v" + LATER, wrong, sha(wrong), "/download/wrong"),
             "/cutoff": release("v" + LATER, new, sha(new), "/download/cutoff"), "/good": release("v" + LATER, new, sha(new)),
+            "/capitals": release("v" + LATER, new, sha(new), "/DownLoad/good"), "/DownLoad/good": new,
             "/download/good": new, "/download/junk": b"MZ something else", "/download/wrong": wrong, "/download/cutoff": new, "/other/good": new,
         }
         body = pages.get(self.path)
