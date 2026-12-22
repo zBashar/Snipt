@@ -6,7 +6,7 @@
 are drawing tools, whole-page captures, 60 fps video, GIFs, backgrounds, text and QR codes, in one 0.8 MB file that rests at 2 MB of memory.
 No installer, no account, no tracking.
 
-[Get it](#get-it) · [Highlights](#highlights) · [Everything it does](#everything-it-does) · [Shortcuts](#finding-your-way-around) · [Video](#video) · [Privacy](#privacy) · [Build it](#build-it)
+[Get it](#get-it) · [Highlights](#highlights) · [Everything it does](#everything-it-does) · [Shortcuts](#finding-your-way-around) · [Video](#video) · [Privacy](#privacy) · [Build it](#build-it) · [More tools](#more-tools)
 
 ## Get it
 
@@ -242,6 +242,11 @@ The tests do not touch your clipboard, mouse or settings. They also render every
 | `src/gif.cpp` | GIFs |
 | `src/surface.cpp` | Drawing, colours, icons |
 | `src/settings.cpp` | Settings and all the words, in both languages |
+
+## More tools
+
+- **[Typt](https://github.com/zBashar/Typt)**: a launcher for Windows. One shortcut for your apps, files, icons, logos and sums, and it starts Snipt too.
+- **[Kashkool](https://astonishing-rugelach-2c60c1.netlify.app)**: free tools for pictures, video, PDFs, text and more, in your browser. In Arabic and English.
 
 ## Licence
 
