@@ -223,6 +223,18 @@ void GifWriter::Encode(const Argb* picture, RECT area, const std::vector<uint8_t
 
 // ---------------------------------------------------------------- from a recording
 
+#ifdef SNIPT_TESTS
+bool pretendNoMedia = false;
+#endif
+
+bool HasMedia()
+{
+#ifdef SNIPT_TESTS
+    if (pretendNoMedia) return false;
+#endif
+    return LoadLibraryW(L"mfplat.dll") && LoadLibraryW(L"mfreadwrite.dll");
+}
+
 SIZE GifSize(SIZE video, SIZE most)
 {
     double k = 1;
@@ -276,7 +288,7 @@ static bool CopyOut(IMFSample* sample, const PictureLayout& layout, Image& to)
 
 GifResult MakeGif(const wstring& video, const wstring& gif, SIZE most, std::atomic<int>& percent, std::atomic<bool>& stop, int64_t* bytes)
 {
-    if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) return GifResult::Unreadable;
+    if (!HasMedia() || FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) return GifResult::Unreadable;
     struct Done { ~Done() { MFShutdown(); } } done;
     ComPtr<IMFAttributes> how;
     ComPtr<IMFSourceReader> reader;

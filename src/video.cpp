@@ -4,6 +4,7 @@
 // time a picture was shown, not the time it arrived, is what keeps motion even on 99 Hz or 240 Hz screens.
 // Everything stays on the graphics card, from the screen to the encoder.
 #include "video.h"
+#include "gif.h"
 #include <codecapi.h>
 #include <d3d11_4.h>
 #include <dxgi1_2.h>
@@ -426,7 +427,7 @@ void Recorder::Work(RECT area, int lines, bool pcSound, bool microphone, wstring
 {
     problem = NoGraphics;
     // Some editions of Windows ship without media support. These libraries load only here, never in the tray app.
-    if (!LoadLibraryW(L"mfplat.dll") || !LoadLibraryW(L"mfreadwrite.dll") || !LoadLibraryW(L"d3d11.dll")) return;
+    if (!HasMedia() || !LoadLibraryW(L"d3d11.dll")) return;
     winrt::init_apartment();
     MFStartup(MF_VERSION);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);

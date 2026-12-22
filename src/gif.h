@@ -28,6 +28,7 @@ private:
     void Encode(const Argb* picture, RECT area, const std::vector<uint8_t>& changed);
 };
 
+bool HasMedia(); // some editions of Windows come without the parts that read and write video
 SIZE GifSize(SIZE video, SIZE most);
 enum class GifResult { Done, Stopped, TooLong, Unreadable, Unwritable };
 GifResult MakeGif(const wstring& video, const wstring& gif, SIZE most, std::atomic<int>& percent, std::atomic<bool>& stop, int64_t* bytes = nullptr);

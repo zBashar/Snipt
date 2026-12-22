@@ -13,6 +13,7 @@
 #include <shobjidl.h>
 
 ComPtr<IDataObject> FileToDrag(const wstring& file); // drag.cpp
+extern bool pretendNoMedia; // gif.cpp
 
 static std::string Utf8(const wstring& text)
 {
@@ -654,7 +655,7 @@ static double Difference(const Image& a, const Image& b, int& worst)
 static bool WriteVideo(const wstring& path, const std::vector<ImageRef>& pictures, int perPicture)
 {
     const int w = pictures[0]->w, h = pictures[0]->h;
-    if (FAILED(MFStartup(MF_VERSION))) return false;
+    if (!HasMedia() || FAILED(MFStartup(MF_VERSION))) return false;
     bool ok = true;
     {
         ComPtr<IMFSinkWriter> writer;
@@ -784,6 +785,10 @@ static void TestGif()
         DeleteFileW(path.c_str());
         stop = true;
         CHECK(MakeGif(video, path, {}, percent, stop) == GifResult::Stopped && GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES); // nothing half done is left
+        pretendNoMedia = true; // a Windows without video says so, instead of crashing
+        stop = false;
+        CHECK(MakeGif(video, path, {}, percent, stop) == GifResult::Unreadable);
+        pretendNoMedia = false;
         DeleteFileW(video.c_str());
     }
     const SIZE a = GifSize({ 1920, 1080 }, { 640, 360 }), b = GifSize({ 2560, 1440 }, { 2560, 1440 }), c = GifSize({ 1080, 1080 }, {});
