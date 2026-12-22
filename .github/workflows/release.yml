@@ -1,10 +1,10 @@
 # Publishes an update. Change the version in src/version.h and push to main: this builds it, tests it, and puts snipt.exe on
-# a new GitHub release. Every copy of Snipt looks for that release once a day and installs it.
+# a new GitHub release. Every copy of Snipt looks for that release once a day and installs it. A push that leaves the version
+# alone stops at the first step, and one that follows a failed release tries it again.
 name: release
 on:
   push:
     branches: [main]
-    paths: [src/version.h]
   workflow_dispatch:
 permissions:
   contents: write

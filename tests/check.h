@@ -4,7 +4,8 @@
 #include <cstdio>
 
 extern int failures, checks;
-#define CHECK(x) do { checks++; if (!(x)) { failures++; printf("FAILED line %d: %s\n", __LINE__, #x); } } while (0)
+void Failed(const char* file, int line, const char* what);
+#define CHECK(x) do { checks++; if (!(x)) Failed(__FILE__, __LINE__, #x); } while (0)
 
 void Shot(Surface& surface, const wchar_t* name);
 ImageRef Desktop(int w, int h, float scale);

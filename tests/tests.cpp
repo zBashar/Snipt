@@ -30,6 +30,17 @@ int EncodeTest(POINT onScreen, int w, int h, int lines, int seconds, const wchar
 
 int failures = 0, checks = 0;
 
+void Failed(const char* file, int line, const char* what)
+{
+    failures++;
+    const char* name = strrchr(file, '\\');
+    name = name ? name + 1 : file;
+    printf("FAILED %s line %d: %s\n", name, line, what);
+    // On GitHub this puts the failure on the page of the run, where it can be read without the log.
+    if (GetEnvironmentVariableW(L"GITHUB_ACTIONS", nullptr, 0)) printf("::error file=tests/%s,line=%d::line %d: %s\n", name, line, line, what);
+    fflush(stdout);
+}
+
 static wstring shots;
 
 void Shot(Surface& surface, const wchar_t* name)
