@@ -97,6 +97,19 @@ static bool IsWindows11()
     return fn && fn(&v) == 0 && v.dwBuildNumber >= 22000;
 }
 
+wstring ProgramOf(HWND window)
+{
+    DWORD id = 0, length = 1024;
+    wchar_t path[1024];
+    GetWindowThreadProcessId(window, &id);
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+    if (!process) return L"";
+    const bool told = QueryFullProcessImageNameW(process, 0, path, &length) != 0;
+    CloseHandle(process);
+    const wchar_t* name = told ? wcsrchr(path, L'\\') : nullptr;
+    return name ? name + 1 : L"";
+}
+
 // Front to back, so the first one under the pointer is the one the user sees.
 std::vector<GrabbableWindow> VisibleWindows()
 {

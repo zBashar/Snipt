@@ -72,6 +72,10 @@ Screen ScreenAt(const std::vector<Screen>& screens, POINT p);
 RECT VirtualBounds(const std::vector<Screen>& screens);
 ImageRef GrabScreen(RECT area);
 std::vector<GrabbableWindow> VisibleWindows();
+wstring ProgramOf(HWND window); // the name of its exe file
+HWND FlyoutInFront(); // the Start menu, search, quick settings, notifications or Task View, when one is open
+void PutAway(HWND flyout);
+std::vector<RECT> FlyoutPanels(const Image& shot, RECT window, float scale); // what can be seen of it, in the picture's own coordinates
 
 // ---------------------------------------------------------------- settings
 // A place that means the same on every screen: so far in from two of its edges, at 100% zoom.
@@ -261,7 +265,7 @@ void CloseWidget();
 bool WidgetIsOpen();
 bool WidgetJustLeft(); // it closed a moment ago because the user clicked its own icon in the tray
 // The menu next to the capture screen: there while nothing is selected yet, gone as soon as something is.
-void OpenWidgetBeside(const Screen& screen, Command mode);
+void OpenWidgetBeside(const Screen& screen, Command mode, const std::vector<RECT>& clear); // clear: what it should not cover
 void ShowWidgetBeside(bool visible);
 void ChooseBeside(Command mode); // lights the tile of the mode in use
 void RefreshWidget();

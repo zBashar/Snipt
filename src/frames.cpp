@@ -264,15 +264,7 @@ Canvas CanvasOf(HWND window)
         { L"Adobe Premiere Pro.exe", Canvas::Preview }, { L"AfterFX.exe", Canvas::Preview }, { L"Adobe Media Encoder.exe", Canvas::Preview },
         { L"Resolve.exe", Canvas::Preview }, { L"CapCut.exe", Canvas::Preview },
     };
-    DWORD id = 0, length = 1024;
-    wchar_t path[1024];
-    GetWindowThreadProcessId(window, &id);
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
-    if (!process) return Canvas::None;
-    const bool told = QueryFullProcessImageNameW(process, 0, path, &length) != 0;
-    CloseHandle(process);
-    if (told)
-        for (const auto& program : programs)
-            if (const wchar_t* name = wcsrchr(path, L'\\'); name && !_wcsicmp(name + 1, program.name)) return program.canvas;
+    const wstring name = ProgramOf(window);
+    for (const auto& program : programs) if (!_wcsicmp(name.c_str(), program.name)) return program.canvas;
     return Canvas::None;
 }
