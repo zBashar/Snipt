@@ -1,3 +1,5 @@
+# Snipt - a screenshot and screen video tool for Windows
+
 <img src="docs/banner.png" alt="Snipt: screenshots and screen video for Windows, in one small file">
 
 **Snipt takes over from Snipping Tool.** Press Win+Shift+S, point at a window or at one panel inside it, click, and it is copied. Behind that
