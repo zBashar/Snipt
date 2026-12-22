@@ -1,5 +1,5 @@
 // Reading the screen, and knowing what is on it.
-#include "snipt.h"
+#include "parts.h"
 #include <dwmapi.h>
 #include <shellscalingapi.h>
 
@@ -127,7 +127,7 @@ std::vector<GrabbableWindow> VisibleWindows()
             if (SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CAPTION_BUTTON_BOUNDS, &buttons, sizeof buttons))) titleBar = whole.top + buttons.bottom - r.top;
             titleBar = std::clamp(titleBar, MulDiv(32, dpi, 96), MulDiv(48, dpi, 96));
         }
-        ((std::vector<GrabbableWindow>*)out)->push_back({ r, eleven && caption && !IsZoomed(hwnd), hwnd, titleBar });
+        ((std::vector<GrabbableWindow>*)out)->push_back({ r, eleven && caption && !IsZoomed(hwnd), hwnd, titleBar, CanvasOf(hwnd) });
         return TRUE;
     }, (LPARAM)&list);
     return list;

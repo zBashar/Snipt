@@ -78,7 +78,45 @@ void Overlay::Ask(POINT p)
         asked.push_back(window);
         Learn(ChildWindows(window), { area.left, area.top });
     }
+    LookForFrames(p);
     if (finder) finder->Look(window, Shift(windows[at].bounds, area.left, area.top), { p.x + area.left, p.y + area.top });
+}
+
+// Design programs keep their canvas in a panel, and video programs their preview. Looks inside the one under the pointer, once.
+bool Overlay::LookForFrames(POINT p)
+{
+    const int at = WindowAt(p);
+    if (at < 0 || windows[at].canvas == Canvas::None) return false;
+    const bool video = windows[at].canvas == Canvas::Preview;
+    auto pixels = [](const RECT& r) { return (int64_t)W(r) * H(r); };
+    RECT pane = windows[at].bounds;
+    bool panels = false;
+    for (const Part& part : known)
+    {
+        if (part.window != windows[at].hwnd || !part.panel || W(part.r) < Px(200) || H(part.r) < Px(150)) continue;
+        panels = true;
+        if (Has(part.r, p) && pixels(part.r) < pixels(pane)) pane = part.r;
+    }
+    const RECT whole = windows[at].bounds;
+    if (panels)
+    {
+        // Some programs take a moment to say what their panels are. What was found without knowing them was a guess.
+        if (auto early = std::find_if(searched.begin(), searched.end(), [&](const RECT& r) { return EqualRect(&r, &whole); }); early != searched.end())
+        {
+            searched.erase(early);
+            for (Part& part : known) if (part.window == windows[at].hwnd && part.panel) part.frame = false;
+            known.erase(std::remove_if(known.begin(), known.end(), [&](const Part& part) { return part.window == windows[at].hwnd && part.frame; }), known.end());
+        }
+        if (EqualRect(&pane, &whole)) return false; // between the panels
+    }
+    if (video ? pixels(pane) * 25 < pixels(windows[at].bounds) : W(pane) * 3 < W(windows[at].bounds)) return false; // a panel at the side, with swatches or thumbnails
+    if (std::any_of(searched.begin(), searched.end(), [&](const RECT& r) { return EqualRect(&r, &pane); })) return false;
+    searched.push_back(pane);
+    std::vector<Part> found;
+    for (const RECT& r : Frames(*shot, pane))
+        if (!video || (pixels(r) * 8 >= pixels(pane) && W(r) <= 3 * H(r) && H(r) <= 3 * W(r))) // not the clips on a timeline
+            found.push_back({ windows[at].hwnd, r, false, false, true });
+    return Learn(found);
 }
 
 bool Overlay::Learn(std::vector<Part> parts, POINT origin)
@@ -91,9 +129,10 @@ bool Overlay::Learn(std::vector<Part> parts, POINT origin)
         if (Empty(part.r)) continue;
         auto same = std::find_if(known.begin(), known.end(), [&](const Part& k) { return k.window == part.window && EqualRect(&k.r, &part.r); });
         if (same == known.end()) { known.push_back(part); news = true; continue; }
-        news |= (part.panel && !same->panel) || (part.scrolls && !same->scrolls);
+        news |= (part.panel && !same->panel) || (part.scrolls && !same->scrolls) || (part.frame && !same->frame);
         same->panel |= part.panel;
         same->scrolls |= part.scrolls;
+        same->frame |= part.frame;
     }
     return news;
 }
@@ -124,12 +163,20 @@ void Overlay::HoverAt(POINT p)
         for (const Part& part : known) if (g.hwnd && part.window == g.hwnd && Has(part.r, p)) here.push_back(part);
         auto pixels = [](const Part& part) { return (int64_t)W(part.r) * H(part.r); };
         std::stable_sort(here.begin(), here.end(), [&](const Part& a, const Part& b) { return pixels(a) > pixels(b); });
+        bool framed = false; // the artboard rather than a picture on it
         for (const Part& part : here)
         {
             if (!Near(part.r, levels.back(), levels.size() == 2 ? Px(8) : 3)) levels.push_back(part.r); // else it is the same thing again
             if (titleBar) continue;
             // Web pages do not say what is a panel. A column from top to bottom along one side is one.
             const bool side = H(part.r) * 10 >= H(best) * 9 && W(part.r) >= Px(160) && (abs(part.r.left - best.left) <= 3 || abs(part.r.right - best.right) <= 3);
+            if (part.frame && !part.panel && mode != Mode::LongPage)
+            {
+                if (!framed) best = levels.back();
+                framed = true;
+                continue;
+            }
+            framed = framed && !part.panel;
             if (mode == Mode::LongPage ? part.scrolls : side || (part.panel && W(part.r) >= Px(120) && H(part.r) >= Px(40))) best = levels.back();
         }
     }
@@ -1412,7 +1459,11 @@ LRESULT Overlay::On(UINT message, WPARAM w, LPARAM l)
         return 0;
     case WM_PARTS:
         // Always collected, or it would not say so again. What is outlined only changes while nothing has been chosen.
-        if (finder && Learn(finder->Collect(), { area.left, area.top }) && Waiting()) Change([&] { HoverAt(mouse); });
+        if (finder && Learn(finder->Collect(), { area.left, area.top }) && Waiting())
+        {
+            LookForFrames(mouse); // it may have turned out to be in a smaller panel
+            Change([&] { HoverAt(mouse); });
+        }
         return 0;
     case WM_PRIVATE:
         Hide(*std::unique_ptr<PrivateAreas>((PrivateAreas*)l));

@@ -20,6 +20,8 @@ int SourcesTest(wchar_t** arguments);
 int UnseenTest(int x, int y);
 void TestSharing(); // sharing_tests.cpp
 int ReadCodesIn(const wchar_t* list);
+int FramesIn(wchar_t** arguments); // frames_tests.cpp
+void TestFrames();
 int GifTest(wchar_t** arguments);
 int Mounts(const wchar_t* folder);
 int PrivateIn(const wchar_t* picture);
@@ -1566,6 +1568,7 @@ int wmain(int argc, wchar_t** argv)
     if (argc > 6 && !wcscmp(argv[1], L"pick")) return Pick(argc - 2, argv + 2);
     if (argc > 2 && !wcscmp(argv[1], L"copy")) return CopyForReal(argv[2]);
     if (argc > 4 && !wcscmp(argv[1], L"parts")) return PartsAt(argc - 2, argv + 2);
+    if (argc > 6 && !wcscmp(argv[1], L"frames")) return FramesIn(argv + 2);
     if (argc > 1 && !wcscmp(argv[1], L"bench")) return Bench();
     if (argc > 2 && !wcscmp(argv[1], L"codes")) return ReadCodesIn(argv[2]);
     if (argc > 5 && !wcscmp(argv[1], L"gif")) return GifTest(argv + 2);
@@ -1610,6 +1613,7 @@ int wmain(int argc, wchar_t** argv)
     TestModes();
     settings.copyRightAway = false;
     TestParts();
+    TestFrames();
     TestAutocopy();
     TestLooks();
     settings.copyRightAway = false;

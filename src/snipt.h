@@ -58,12 +58,14 @@ void RoundCorners(Image& image, float radius, int corners = AllCorners);
 
 // ---------------------------------------------------------------- screens
 struct Screen { RECT bounds, work; float scale; bool primary; };
+enum class Canvas { None, Artboards, Preview }; // what a design or a video program has inside it
 struct GrabbableWindow
 {
     RECT bounds;
     bool rounded;
     HWND hwnd = nullptr;
     int caption = 0; // how far down its title bar goes
+    Canvas canvas = Canvas::None;
 };
 std::vector<Screen> Screens();
 Screen ScreenAt(const std::vector<Screen>& screens, POINT p);

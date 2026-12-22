@@ -87,6 +87,7 @@ private:
     std::unique_ptr<PartFinder> finder;
     std::vector<HWND> asked;
     std::vector<Part> known;  // every part found so far
+    std::vector<RECT> searched; // where artboards and pictures have been looked for
     std::vector<RECT> levels; // what is under the pointer, from the whole screen down to the smallest part
     RECT held = {};           // chosen with the wheel, and kept until the pointer leaves it
     int heldIn = -1, turned = 0;
@@ -124,6 +125,7 @@ private:
     void Say(const wstring& word);
     int WindowAt(POINT p) const;
     void Ask(POINT p);
+    bool LookForFrames(POINT p);
     void HoverAt(POINT p);
     void Selected(bool ctrl);
     wstring BadgeWord() const;

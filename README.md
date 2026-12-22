@@ -28,6 +28,7 @@ For Windows 10 and 11, 64-bit. Updates arrive by themselves, and you can turn th
 
 **Capture**
 - An area, a window, a panel inside a window, a full screen, or the same area as last time
+- **Artboards:** point at an artboard in Illustrator and you get that artboard, without its outline or the canvas around it
 - **Whole pages:** click a page longer than your screen and Snipt scrolls it into one tall picture
 - A delay of 3 or 5 seconds, to open a menu first
 - A magnifier with the colour under the pointer, and a size to the pixel
@@ -188,6 +189,7 @@ your PC and not kept. A link in a QR code is only opened if you press its button
 To outline panels, it asks the program under the pointer where its parts are and what kind they are, the way a screen reader does. It never
 asks what they say, and forgets it all when the capture ends. Settings are a small text file in
 `%APPDATA%\Snipt`. Put an empty `snipt.ini` beside the exe to keep them there instead.
+Artboards are found in the frozen picture of the screen, so nothing more is asked of the program for those.
 
 ## Known limits
 
@@ -224,6 +226,7 @@ The tests do not touch your clipboard, mouse or settings. They also render every
 | `src/app.cpp` | Tray, shortcuts, where captures go |
 | `src/overlay.cpp` | Selecting and marking up |
 | `src/parts.cpp` | Finding the panels inside a window |
+| `src/frames.cpp` | Finding artboards, and the picture in a video preview |
 | `src/output.cpp` | The clipboard, files and folders |
 | `src/widget.cpp` | The menu and its settings |
 | `src/popups.cpp`, `src/drag.cpp` | The note after a snip, dragging it out, pins |
