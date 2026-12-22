@@ -1,0 +1,92 @@
+"""Tests updating for real, without GitHub: a pretend release server on this PC, a running copy of Snipt, and the real updater.
+Usage: python tests/update_test.py   (after build.cmd and build.cmd test)"""
+import hashlib, http.server, json, os, shutil, subprocess, sys, tempfile, threading, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP, TESTS = os.path.join(ROOT, "build", "snipt.exe"), os.path.join(ROOT, "build", "snipt-tests.exe")
+
+def patched(data, pairs):
+    for a, b in pairs:
+        a, b = a.encode("utf-16le"), b.encode("utf-16le")
+        assert len(a) == len(b) and a in data, a
+        data = data.replace(a, b)
+    return data
+
+app = open(APP, "rb").read()
+version = next(v for v in [l.split('"')[1] for l in open(os.path.join(ROOT, "src", "version.h"), encoding="utf-8") if "SNIPT_VERSION " in l])
+# A name of its own, so this copy never talks to one the user is running
+APART = [("Snipt.OneInstance", "Snipt.TwoInstance"), ("SniptMain", "SniptMaix")]
+old = patched(app, APART)
+# Later versions, spelled with as many characters as the real one so they fit in its place inside the exe
+LATER = "".join("9" if c.isdigit() else c for c in version)
+OTHER = LATER[:-1] + "8"
+new = patched(old, [(version, LATER)])
+wrong = patched(old, [(version, OTHER)])
+sha = lambda d: "sha256:" + hashlib.sha256(d).hexdigest()
+
+class GitHub(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        base = f"http://127.0.0.1:{self.server.server_port}"
+        def release(tag, body, digest=None, url="/download/good", size=None):
+            return json.dumps({"tag_name": tag, "assets": [{"name": "notes.txt"}, {"name": "snipt.exe", "size": size or len(body), "digest": digest, "browser_download_url": base + url}]}).encode()
+        pages = {
+            "/same": release("v" + LATER, new, sha(new)), "/older": release("v0.1.0", new, sha(new)), "/broken": b"<html>sign in to the hotel wifi</html>",
+            "/elsewhere": release("v" + LATER, new, sha(new), "/other/good"), "/nodigest": release("v" + LATER, new), "/tampered": release("v" + LATER, new, sha(old)),
+            "/notsnipt": release("v" + LATER, b"MZ something else", sha(b"MZ something else"), "/download/junk"), "/wrongversion": release("v" + LATER, wrong, sha(wrong), "/download/wrong"),
+            "/cutoff": release("v" + LATER, new, sha(new), "/download/cutoff"), "/good": release("v" + LATER, new, sha(new)),
+            "/download/good": new, "/download/junk": b"MZ something else", "/download/wrong": wrong, "/download/cutoff": new, "/other/good": new,
+        }
+        body = pages.get(self.path)
+        self.send_response(200 if body else 404)
+        self.send_header("Content-Length", str(len(body or b"")))
+        self.end_headers()
+        if body: self.wfile.write(body[: len(body) // 2] if self.path == "/download/cutoff" else body)
+        if self.path == "/download/cutoff": self.connection.close()
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+folder = tempfile.mkdtemp(prefix="snipt-update-")
+exe = os.path.join(folder, "snipt.exe")
+open(exe, "wb").write(old)
+open(os.path.join(folder, "snipt.ini"), "w", encoding="utf-16").write("[snipt]\nreplaceSnippingTool=0\nareaKey=0\nwidgetKey=0\nagainKey=0\ncornerButton=0\nautoUpdate=0\n")
+running = subprocess.Popen([exe, "tray"])
+failed = 0
+def check(name, ok):
+    global failed
+    failed += not ok
+    print("ok    " if ok else "FAILED", name)
+try:
+    time.sleep(1.5)
+    check("the old version is running while it is replaced", running.poll() is None)
+    result = subprocess.run([TESTS, "update", folder, str(server.server_port)], capture_output=True, text=True, timeout=60)
+    print(result.stdout.strip())
+    failed += result.returncode
+    check("snipt.exe is now the new version", open(exe, "rb").read() == new)
+    check("the old one stepped aside", open(os.path.join(folder, "snipt-old.exe"), "rb").read() == old)
+    check("no half-finished download left", not os.path.exists(os.path.join(folder, "snipt-new.exe")))
+    check("the old version never noticed", running.poll() is None)
+    # The Restart button. The old version, still running from a file that has been renamed under it, must start the new one.
+    subprocess.run([exe, "restart"])
+    check("the old version leaves", running.wait(10) == 0)
+    time.sleep(2)
+    # A copy still running from the old file could not have deleted it
+    check("the new version runs and has cleared up the old file", not os.path.exists(os.path.join(folder, "snipt-old.exe")))
+    held = False
+    try: os.remove(exe)
+    except PermissionError: held = True
+    check("it really is running from snipt.exe", held)
+    subprocess.run([exe, "quit"])
+    for _ in range(50):
+        time.sleep(0.1)
+        try: os.remove(exe); break
+        except PermissionError: pass
+    check("and it quits cleanly", not os.path.exists(exe))
+finally:
+    if running.poll() is None: running.kill()
+    if os.path.exists(exe): subprocess.run([exe, "quit"], timeout=10)
+    server.shutdown()
+    time.sleep(0.5)
+    shutil.rmtree(folder, ignore_errors=True)
+print("updating:", "all good" if not failed else f"{failed} FAILED")
+sys.exit(1 if failed else 0)
