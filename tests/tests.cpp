@@ -1148,7 +1148,8 @@ static DWORD WINAPI SwapTest(void*)
     auto mouse = [&](HWND to, UINT message, int x, int y) { lettingGo(); SendMessageW(to, message, message == WM_LBUTTONUP ? 0 : MK_LBUTTON, MAKELPARAM(x, y)); };
     auto click = [&](HWND to, int x, int y) { mouse(to, WM_MOUSEMOVE, x, y); mouse(to, WM_LBUTTONDOWN, x, y); mouse(to, WM_LBUTTONUP, x, y); };
     auto menu = [] { return FindWindowW(L"SniptWindow", L"Snipt"); };
-    auto pt = [&](float v) { return (int)(v * screen.scale); };
+    // Measured in the menu's own points, because it shrinks on a small screen
+    auto pt = [&](float v) { RECT m; const float k = menu() && GetWindowRect(menu(), &m) && W(m) > 0 ? W(m) / 360.f : screen.scale; return (int)(v * k); };
     RECT r = WidgetRect();
     CHECK(Empty(r)); // hidden until it is needed
     Run(Command::Widget); // from the tray, the Start menu or Ctrl+PrtSc: on its own
@@ -1208,7 +1209,7 @@ static DWORD WINAPI SwapTest(void*)
     CHECK(OverlayIsOpen() && onTop() && r.left == screen.work.left + pt(50) && r.top == screen.work.top + pt(60));
     click(menu(), pt(331 - 38), pt(26)); // unfolding the settings does not send it back
     r = WidgetRect();
-    CHECK(r.left == screen.work.left + pt(50) && r.top == screen.work.top + pt(60) && H(r) > pt(600));
+    CHECK(r.left == screen.work.left + pt(50) && r.top == std::min<LONG>(screen.work.top + pt(60), screen.work.bottom - H(r)) && H(r) > pt(600)); // only up, and only to fit
     click(menu(), pt(331 - 38), pt(26));
     CancelCapture();
     Settle(50);

@@ -5,6 +5,10 @@
 
 std::vector<Screen> Screens()
 {
+#ifdef SNIPT_TESTS
+    // SNIPT_SMALL_SCREEN=1 stands in for the machines that build this on GitHub, whose only screen is this small
+    if (GetEnvironmentVariableW(L"SNIPT_SMALL_SCREEN", nullptr, 0)) return { { Box(0, 0, 1024, 768), Box(0, 0, 1024, 720), 1, true } };
+#endif
     std::vector<Screen> list;
     EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR monitor, HDC, LPRECT, LPARAM out) -> BOOL
     {
