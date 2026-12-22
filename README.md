@@ -172,12 +172,18 @@ Once a day Snipt asks GitHub whether there is a newer release. If there is, it d
 GitHub publishes for the file, puts it in place and tells you. Restart when it suits you, or do nothing and the next start is
 the new version. **Check now** looks straight away. **Automatic updates** turns the daily check off.
 
+**Test versions** is off at first. Turn it on to get changes before everyone else. They may have rough edges. Snipt then looks every
+hour. Turn it off again and you stay on the version you have until a newer full release comes out.
+
 This happens in a process of its own that ends right after. All of it is in [src/update.cpp](src/update.cpp).
 
 ### Publishing one
 
 Raise the version in [src/version.h](src/version.h), commit and push to `main`. GitHub builds it, tests it and publishes the
 release. Everyone's copy finds it within a day.
+
+To try it first, raise the version and push to the branch `test` instead. That replaces the one test version there is, and only
+copies with **Test versions** on get it.
 
 ## Privacy
 

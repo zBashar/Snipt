@@ -90,6 +90,7 @@ struct Settings
     wstring exe;            // where Snipt last ran from, so its shortcuts can follow it
     int captures = 0; // retires the on-screen tips after a few captures
     bool autoUpdate = true;                   // look for a new version once a day
+    bool testVersions = false;                // get them before everyone else, and look every hour
     int lastCheck = 0;                        // when it last looked, in hours
     int historyFrom = 0;                      // recordings older than this are not listed: when the list was last cleared
     int backdrop = 1, backdropRoom = 1;       // the look a snip was last given
@@ -126,7 +127,7 @@ enum class S
     Colour, Size, OpenSnipt,
     RecordVideo, StopRecording, Record, Stop, PerMinute, Saving, HintVideo, VideoFailed, VideoFailedNote,
     DelayNote, CtrlTools, CtrlCopies, WithTools, SaveAsNote, SavedAndCopied, AddShortcut, StartMenu, Desktop,
-    AutoUpdate, CheckNow, Restart, VersionIs, Checking, IsLatest, IsReady, IsReadyNote, CannotCheck, CannotTrust, CannotReplace, Updated,
+    AutoUpdate, TestVersions, TestVersionsNote, CheckNow, Restart, VersionIs, Checking, IsLatest, IsReady, IsReadyNote, CannotCheck, CannotTrust, CannotReplace, Updated,
     PcSound, Microphone, NoMic, NoMicNote, MicBlocked, MicBlockedNote, NoPcSound, NoPcSoundNote, SoundMissing,
     History, HistoryNote, HistoryEmpty, HistoryEmptyNote, Clear, Edit, DragOut, Backdrop, Room, Shadow, Rounded,
     HidePrivate, LookingForPrivate, HiddenCount, NothingPrivate, CodeCopied, OpenLink,

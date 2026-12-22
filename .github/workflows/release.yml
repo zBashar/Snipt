@@ -1,13 +1,15 @@
 # Publishes an update. Change the version in src/version.h and push to main: this builds it, tests it, and puts snipt.exe on
 # a new GitHub release. Every copy of Snipt looks for that release once a day and installs it. A push that leaves the version
 # alone stops at the first step, and one that follows a failed release tries it again.
+# A push to the branch "test" publishes a test version instead, for copies with "Test versions" on. It replaces the one before it.
 name: release
 on:
   push:
-    branches: [main]
+    branches: [main, test]
   workflow_dispatch:
 permissions:
   contents: write
+concurrency: release-${{ github.ref }}
 jobs:
   release:
     runs-on: windows-latest
@@ -24,8 +26,16 @@ jobs:
           $version = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
           if ($text -notmatch "SNIPT_VERSION_NUMBERS $($Matches[1]),$($Matches[2]),$($Matches[3]),0") { throw "The two version lines in src/version.h do not match" }
           gh release view "v$version" *> $null
+          $new = $LASTEXITCODE -ne 0
+          if ($env:GITHUB_REF -eq 'refs/heads/test') {
+            if (-not $new) { throw "$version is already released. Raise src/version.h first, or nobody will see this as newer." }
+            $n = $env:GITHUB_RUN_NUMBER
+            $text = $text.Replace("`"$version`"", "`"$version-test.$n`"").Replace("$($version.Replace('.', ',')),0", "$($version.Replace('.', ',')),$n")
+            Set-Content src/version.h $text -NoNewline
+            $version = "$version-test.$n"
+          }
           "version=$version" >> $env:GITHUB_OUTPUT
-          "new=$($LASTEXITCODE -ne 0)".ToLower() >> $env:GITHUB_OUTPUT
+          "new=$new".ToLower() >> $env:GITHUB_OUTPUT
           $global:LASTEXITCODE = 0
       - if: steps.version.outputs.new == 'true'
         run: .\build.cmd
@@ -36,6 +46,11 @@ jobs:
       - if: steps.version.outputs.new == 'true'
         run: python tests\update_test.py
         shell: cmd
-      - if: steps.version.outputs.new == 'true'
+      - if: steps.version.outputs.new == 'true' && github.ref == 'refs/heads/test'
+        shell: pwsh
+        run: |
+          gh release delete test --yes --cleanup-tag
+          gh release create test build/snipt.exe --target "${{ github.sha }}" --title "Test version ${{ steps.version.outputs.version }}" --notes "For trying changes before they are released. Turn on Test versions in Snipt's settings to get it." --prerelease
+      - if: steps.version.outputs.new == 'true' && github.ref == 'refs/heads/main'
         shell: pwsh
         run: gh release create "v${{ steps.version.outputs.version }}" build/snipt.exe --target "${{ github.sha }}" --title "Snipt ${{ steps.version.outputs.version }}" --generate-notes

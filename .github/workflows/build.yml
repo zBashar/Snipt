@@ -11,6 +11,8 @@ jobs:
         shell: cmd
       - run: .\build.cmd test
         shell: cmd
+      - run: python tests\update_test.py
+        shell: cmd
       - uses: actions/upload-artifact@v7
         with:
           name: snipt

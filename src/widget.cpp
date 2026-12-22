@@ -17,7 +17,7 @@ static const struct { Icon icon; S name; const Tint* tint; Command command; S he
 };
 
 const float kWidth = 360, kHeader = 52, kTile = 50, kVideo = 50, kHelp = 40, kDelay = 48, kRow = 46, kFooter = 42;
-const int kRows = 9;
+const int kRows = 10;
 
 SIZE Widget::Size() const
 {
@@ -244,6 +244,7 @@ void Widget::Render()
             Toggle(a, settings.autoUpdate, AutoUpdate);
             Button(Box(a.right - Px(44) - Px(8) - actWidth, a.top, actWidth, H(a)), act, CheckUpdate, ready);
         }, AutoUpdate, Px(52) + actWidth);
+        Row(y, S::TestVersions, L(S::TestVersionsNote), [&](RECT a) { Toggle(a, settings.testVersions, TestVersions); }, TestVersions);
         Row(y, S::StartWithWindows, nullptr, [&](RECT a) { Toggle(a, StartsWithWindows(), StartUp); }, StartUp);
         // Quit
         RECT quit = Box(0, y, size.cx, size.cy - y);
@@ -398,6 +399,12 @@ void Widget::Choose(int id)
     case Jpg: settings.jpg = true; break;
     case Folder: ChooseFolder(); break;
     case AutoUpdate: settings.autoUpdate = !settings.autoUpdate; break;
+    case TestVersions:
+        settings.testVersions = !settings.testVersions;
+        settings.Save();
+        if (settings.testVersions) Run(Command::CheckUpdate); // there may be one already
+        Refresh();
+        return;
     case CheckUpdate: if (UpdateIsReady()) CancelCapture(); Run(UpdateIsReady() ? Command::Restart : Command::CheckUpdate); return;
     case StartUp: SetStartsWithWindows(!StartsWithWindows()); break;
     case Quit: CancelCapture(); Run(Command::Quit); return;

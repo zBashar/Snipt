@@ -301,8 +301,8 @@ static void WatchUpdates()
 {
     static const ULONGLONG started = GetTickCount64();
     if (checkingSince && GetTickCount64() - checkingSince > 180000) { checkingSince = 0; updateState = (int)UpdateResult::Unreachable; RefreshWidget(); }
-    // A minute after starting, so signing in to Windows stays quick, and then once a day.
-    if (settings.autoUpdate && !checkingSince && GetTickCount64() - started > 60000 && abs(HoursNow() - settings.lastCheck) >= 24) CheckForUpdate();
+    // A minute after starting, so signing in to Windows stays quick, and then once a day, or once an hour for test versions.
+    if (settings.autoUpdate && !checkingSince && GetTickCount64() - started > 60000 && abs(HoursNow() - settings.lastCheck) >= (settings.testVersions ? 1 : 24)) CheckForUpdate();
 }
 
 static bool editing = false; // what is on screen is an earlier snip, not a new one
@@ -484,6 +484,7 @@ void Run(Command command, int delay)
 {
     if (command == Command::None) { SweepPins(); return; }
     SetTimer(mainWindow, 2, 30000, nullptr); // some time after, give back whatever this used
+    if (command == Command::CheckUpdate) return CheckForUpdate(); // also from the settings next to a capture
     if (OverlayIsOpen())
     {
         if (command == Command::Area && overlay->Waiting()) CancelCapture(); // the same shortcut again puts it all away
@@ -548,7 +549,6 @@ void Run(Command command, int delay)
         else DeliverImage(GrabScreen(lastArea), false);
         break;
     case Command::Folder: Reveal(L""); break;
-    case Command::CheckUpdate: CheckForUpdate(); break;
     case Command::Restart: if (StartSelf(L"restarted")) DestroyWindow(mainWindow); break;
     case Command::Quit: DestroyWindow(mainWindow); break;
     default: break;

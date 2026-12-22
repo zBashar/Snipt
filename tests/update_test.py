@@ -28,13 +28,14 @@ class GitHub(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         base = f"http://127.0.0.1:{self.server.server_port}"
-        def release(tag, body, digest=None, url="/download/good", size=None):
-            return json.dumps({"tag_name": tag, "assets": [{"name": "notes.txt"}, {"name": "snipt.exe", "size": size or len(body), "digest": digest, "browser_download_url": base + url}]}).encode()
+        def release(tag, body, digest=None, url="/download/good", size=None, name=""):
+            return json.dumps({"tag_name": tag, "name": name, "assets": [{"name": "notes.txt"}, {"name": "snipt.exe", "size": size or len(body), "digest": digest, "browser_download_url": base + url}]}).encode()
         pages = {
             "/same": release("v" + LATER, new, sha(new)), "/older": release("v0.1.0", new, sha(new)), "/broken": b"<html>sign in to the hotel wifi</html>",
             "/elsewhere": release("v" + LATER, new, sha(new), "/other/good"), "/nodigest": release("v" + LATER, new), "/tampered": release("v" + LATER, new, sha(old)),
             "/notsnipt": release("v" + LATER, b"MZ something else", sha(b"MZ something else"), "/download/junk"), "/wrongversion": release("v" + LATER, wrong, sha(wrong), "/download/wrong"),
             "/cutoff": release("v" + LATER, new, sha(new), "/download/cutoff"), "/good": release("v" + LATER, new, sha(new)),
+            "/test": release("test", new, sha(new), name="Test version " + LATER), "/oldtest": release("test", wrong, sha(wrong), "/download/wrong", name="Test version 1.0.1-test.1"),
             "/capitals": release("v" + LATER, new, sha(new), "/DownLoad/good"), "/DownLoad/good": new,
             "/download/good": new, "/download/junk": b"MZ something else", "/download/wrong": wrong, "/download/cutoff": new, "/other/good": new,
         }

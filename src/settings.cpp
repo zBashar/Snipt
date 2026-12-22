@@ -58,6 +58,7 @@ void Settings::Load()
     videoMic = ReadInt(L"videoMic", 0) != 0;
     startMenu = ReadInt(L"startMenu", 0) != 0;
     autoUpdate = ReadInt(L"autoUpdate", 1) != 0;
+    testVersions = ReadInt(L"testVersions", 0) != 0;
     lastCheck = ReadInt(L"lastCheck", 0);
     historyFrom = ReadInt(L"historyFrom", 0);
     backdrop = std::clamp(ReadInt(L"backdrop", 1), 1, kBackdrops);
@@ -108,6 +109,7 @@ void Settings::Save() const
     put(L"videoMic", videoMic);
     put(L"startMenu", startMenu);
     put(L"autoUpdate", autoUpdate);
+    put(L"testVersions", testVersions);
     put(L"lastCheck", lastCheck);
     put(L"historyFrom", historyFrom);
     put(L"backdrop", backdrop);
@@ -321,6 +323,8 @@ static const wchar_t* const words[(int)S::Count][2] =
     { L"Start menu", L"قائمة ابدأ" },
     { L"Desktop", L"سطح المكتب" },
     { L"Automatic updates", L"تحديث تلقائي" },
+    { L"Test versions", L"الإصدارات التجريبية" },
+    { L"Changes before everyone else gets them", L"تصلك التغييرات قبل الجميع" },
     { L"Check now", L"تحقق الآن" },
     { L"Restart", L"إعادة التشغيل" },
     { L"Version #", L"الإصدار #" },

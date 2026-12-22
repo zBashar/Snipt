@@ -12,16 +12,18 @@
 #include <winrt/Windows.Foundation.Collections.h>
 
 static const wchar_t* const releasePage = L"https://api.github.com/repos/" SNIPT_REPO L"/releases/latest";
+static const wchar_t* const testPage = L"https://api.github.com/repos/" SNIPT_REPO L"/releases/tags/test"; // only with "Test versions" on
 static const wchar_t* const downloadsFrom = L"https://github.com/" SNIPT_REPO L"/releases/download/";
 
 // ---------------------------------------------------------------- pieces
 
+// 1.4.0-test.2 comes after 1.4.0-test.1 and before 1.4.0.
 bool Newer(const wstring& candidate, const wstring& current)
 {
     auto parts = [](const wstring& text)
     {
-        std::array<int, 3> n = {};
-        swscanf_s(text.c_str() + (!text.empty() && (text[0] == L'v' || text[0] == L'V')), L"%d.%d.%d", &n[0], &n[1], &n[2]);
+        std::array<int, 4> n = { 0, 0, 0, INT_MAX };
+        swscanf_s(text.c_str() + (!text.empty() && (text[0] == L'v' || text[0] == L'V')), L"%d.%d.%d-test.%d", &n[0], &n[1], &n[2], &n[3]);
         return n;
     };
     return parts(candidate) > parts(current);
@@ -113,38 +115,62 @@ static bool WriteWhole(const wstring& path, const std::vector<BYTE>& data)
 
 // ---------------------------------------------------------------- the update
 
-UpdateResult Update(const wstring& page, const wstring& downloads, const wstring& exe, const wstring& current, wstring& version)
+struct Offer { wstring version, url, digest; double size = 0; };
+
+// Ready: this page has something newer.
+static UpdateResult Look(const wstring& page, const wstring& downloads, const wstring& current, Offer& offer)
 {
     std::vector<BYTE> body;
     int status = Fetch(page, body, 4 << 20);
     if (status == 404) return UpdateResult::Latest; // nothing has been published yet
     if (status != 200) return UpdateResult::Unreachable;
 
-    wstring url, digest;
-    double size = 0;
     try
     {
         using namespace winrt::Windows::Data::Json;
         JsonObject release = JsonObject::Parse(winrt::to_hstring(std::string_view((const char*)body.data(), body.size())));
+        wstring& version = offer.version;
         version = release.GetNamedString(L"tag_name");
+        if (version == L"test") // there is only ever one of these, so the version is at the end of its title
+        {
+            version = release.GetNamedString(L"name");
+            version.erase(0, version.find_last_of(L' ') + 1);
+        }
         if (!version.empty() && (version[0] == L'v' || version[0] == L'V')) version.erase(0, 1);
         if (!Newer(version, current)) return UpdateResult::Latest;
         for (const IJsonValue& value : release.GetNamedArray(L"assets"))
         {
             JsonObject asset = value.GetObject();
             if (asset.GetNamedString(L"name") != L"snipt.exe") continue;
-            url = asset.GetNamedString(L"browser_download_url");
-            digest = asset.GetNamedString(L"digest", L"");
-            size = asset.GetNamedNumber(L"size");
+            offer.url = asset.GetNamedString(L"browser_download_url");
+            offer.digest = asset.GetNamedString(L"digest", L"");
+            offer.size = asset.GetNamedNumber(L"size");
         }
     }
     catch (const winrt::hresult_error&) { return UpdateResult::Refused; }
     // Only ever from this project's own releases, and only with a fingerprint to check it by. Capitals do not matter: GitHub
     // ignores them in names, but spells its links the way the project is spelled that day.
-    if (_wcsnicmp(url.c_str(), downloads.c_str(), downloads.size()) != 0 || digest.rfind(L"sha256:", 0) != 0) return UpdateResult::Refused;
+    if (_wcsnicmp(offer.url.c_str(), downloads.c_str(), downloads.size()) != 0 || offer.digest.rfind(L"sha256:", 0) != 0) return UpdateResult::Refused;
+    return UpdateResult::Ready;
+}
 
-    if (Fetch(url, body, 64 << 20) != 200) return UpdateResult::Unreachable;
-    if (body.size() != (size_t)size || digest != L"sha256:" + Sha256(body)) return UpdateResult::Refused;
+UpdateResult Update(const std::vector<wstring>& pages, const wstring& downloads, const wstring& exe, const wstring& current, wstring& version)
+{
+    Offer best;
+    UpdateResult result = UpdateResult::Latest;
+    for (const wstring& page : pages)
+    {
+        Offer offer;
+        const UpdateResult found = Look(page, downloads, current, offer);
+        if (found != UpdateResult::Ready) { if (result == UpdateResult::Latest) result = found; }
+        else if (best.version.empty() || Newer(offer.version, best.version)) best = offer;
+    }
+    version = best.version;
+    if (version.empty()) return result;
+
+    std::vector<BYTE> body;
+    if (Fetch(best.url, body, 64 << 20) != 200) return UpdateResult::Unreachable;
+    if (body.size() != (size_t)best.size || best.digest != L"sha256:" + Sha256(body)) return UpdateResult::Refused;
     const wstring fresh = Beside(exe, L"-new");
     if (!WriteWhole(fresh, body)) return UpdateResult::Blocked;
     if (!IsSnipt(fresh, version)) { DeleteFileW(fresh.c_str()); return UpdateResult::Refused; }
@@ -176,7 +202,10 @@ int UpdateMain(HWND tell)
     wchar_t exe[MAX_PATH];
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     wstring version;
-    UpdateResult result = Update(releasePage, downloadsFrom, exe, L"" SNIPT_VERSION, version);
+    settings.Load();
+    std::vector<wstring> pages = { releasePage };
+    if (settings.testVersions) pages.push_back(testPage);
+    UpdateResult result = Update(pages, downloadsFrom, exe, L"" SNIPT_VERSION, version);
     COPYDATASTRUCT data = { (ULONG_PTR)result, (DWORD)(version.size() + 1) * sizeof(wchar_t), (void*)version.c_str() };
     SendMessageTimeoutW(tell, WM_COPYDATA, 0, (LPARAM)&data, SMTO_ABORTIFHUNG, 5000, nullptr);
     return 0;

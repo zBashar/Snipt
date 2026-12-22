@@ -755,6 +755,7 @@ static void TestPieces()
 
     // Versions and fingerprints
     CHECK(Newer(L"1.0.1", L"1.0.0") && Newer(L"v1.10.0", L"1.9.9") && Newer(L"2.0", L"1.99.99") && !Newer(L"1.0.0", L"1.0.0") && !Newer(L"0.9.9", L"1.0.0"));
+    CHECK(Newer(L"1.4.0-test.1", L"1.3.9") && Newer(L"1.4.0-test.10", L"1.4.0-test.9") && Newer(L"1.4.0", L"1.4.0-test.10") && !Newer(L"1.4.0-test.10", L"1.4.0"));
     CHECK(!Newer(L"", L"1.0.0") && !Newer(L"latest", L"1.0.0"));
     CHECK(Sha256({ 'a', 'b', 'c' }) == L"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 

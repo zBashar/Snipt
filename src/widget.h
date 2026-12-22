@@ -12,7 +12,7 @@ public:
         Video = 16, LinesFirst, // 1080, 1440, 2160
         DelayFirst = 20, // 0, 3 and 5 seconds
         Recent = 25,
-        Replace = 30, AreaKey, WidgetKey, AfterTools, AfterCopy, Png, Jpg, Folder, StartLink, DesktopLink, AutoUpdate, CheckUpdate, StartUp, Quit
+        Replace = 30, AreaKey, WidgetKey, AfterTools, AfterCopy, Png, Jpg, Folder, StartLink, DesktopLink, AutoUpdate, TestVersions, CheckUpdate, StartUp, Quit
     };
     struct Zone { RECT r; int id; };
 
