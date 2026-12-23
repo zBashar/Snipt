@@ -1,0 +1,25 @@
+# The text of a release page is the file docs/releases/v<version>.md.
+# When such a file changes on main, or a release has just been published, the page of that release gets the text. Nothing else about the release changes.
+name: release text
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths: ['docs/releases/**']
+permissions:
+  contents: write
+jobs:
+  text:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in docs/releases/v*.md; do
+            tag=$(basename "$f" .md)
+            if gh release view "$tag" >/dev/null 2>&1; then gh release edit "$tag" --notes-file "$f"; else echo "$tag is not released yet"; fi
+          done
