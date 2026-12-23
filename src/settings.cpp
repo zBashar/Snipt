@@ -374,6 +374,9 @@ static const wchar_t* const words[(int)S::Count][2] =
     { L"Play", L"تشغيل" },
     { L"Recent snips", L"آخر اللقطات" },
     { L"Your snips and recordings from the last week.", L"لقطاتك وتسجيلاتك من الأسبوع الأخير." },
+    { L"Support Snipt", L"ادعم Snipt" },
+    { L"It is free, and donations help", L"البرنامج مجاني، والتبرعات تساعد على استمراره" },
+    { L"Donate", L"تبرّع" },
 };
 
 const wchar_t* L(S id)

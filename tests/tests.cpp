@@ -1226,7 +1226,7 @@ static DWORD WINAPI SwapTest(void*)
     click(menu(), pt(331 - 38), pt(26)); // unfold the settings
     r = WidgetRect();
     CHECK(H(r) > pt(600) && OverlayIsOpen());
-    const int row = H(r) - pt(42) - pt(46) * 7 - pt(23); // Menu shortcut, counted up from the bottom
+    const int row = H(r) - pt(42) - pt(46) * 8 - pt(23); // Menu shortcut, counted up from the bottom
     click(menu(), pt(300), row);
     SendMessageW(menu(), WM_KEYDOWN, VK_ESCAPE, 0); // never mind
     CHECK(OverlayIsOpen() && WidgetIsOpen() && onTop());

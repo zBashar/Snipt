@@ -252,3 +252,7 @@ The tests do not touch your clipboard, mouse or settings. They also render every
 ## Licence
 
 [MIT](LICENSE). The typeface and icons have their own open licences, see [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Donate
+
+Snipt is free and open source. If it helps you, you can [support it on GitHub Sponsors](https://github.com/sponsors/zBashar).
