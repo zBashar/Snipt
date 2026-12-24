@@ -46,3 +46,9 @@ jobs:
           curl -sSL -o build\snipt-1.3.1.exe https://github.com/zBashar/Snipt/releases/download/v1.3.1/snipt.exe
           python tests\update_test.py build\snipt-1.3.1.exe
         shell: cmd
+      # Every screen Snipt has, as the tests drew it.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: build/shots
