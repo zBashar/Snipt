@@ -41,3 +41,10 @@ jobs:
         shell: cmd
       - run: python tests\update_test.py
         shell: cmd
+      # Filming on a machine with no graphics card and no sound says little about speed, so this never fails the build.
+      - run: build\snipt-tests.exe record 100 100 640 360 3 1080 build\try.mp4
+        shell: cmd
+        continue-on-error: true
+      - run: build\snipt-tests.exe encode 0 640 360 1080 2 build\try2.mp4
+        shell: cmd
+        continue-on-error: true

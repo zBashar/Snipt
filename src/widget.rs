@@ -961,14 +961,15 @@ pub fn show_widget_beside(visible: bool) {
     let Some(widget) = widget().filter(|w| widget_is_open() && w.beside) else { return };
     let hwnd = widget.hwnd;
     let seen = unsafe { IsWindowVisible(hwnd) }.as_bool() && !widget.hiding;
-    if visible == seen {
-        return;
-    }
     if visible {
         // Shown again on top: of two windows that both stay in front, the one touched last covers the other.
-        widget.hiding = false;
-        widget.motion.arrive(hwnd, widget.motion.home, (0, 0));
+        if !seen {
+            widget.hiding = false;
+            widget.motion.arrive(hwnd, widget.motion.home, (0, 0));
+        }
         unsafe { _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW) };
+    } else if !seen {
+        // gone already, or on its way
     } else if widget.motion.leave(hwnd, (0, 0)) {
         unsafe { _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_HIDEWINDOW) };
     } else {

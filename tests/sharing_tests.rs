@@ -602,7 +602,12 @@ fn whole_drag() {
         let caught = std::sync::Arc::new(std::sync::Mutex::new(Caught::default()));
         let catcher: IDropTarget = Catcher(caught.clone()).into();
         // everywhere, so it is under the pointer wherever that is
-        let wall = CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!("other program"), WS_POPUP, -16000, -16000, 32000, 32000, None, None, None, None).unwrap_or_default();
+        unsafe extern "system" fn plain(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            unsafe { DefWindowProcW(window, message, w, l) }
+        }
+        let class = WNDCLASSW { lpfnWndProc: Some(plain), lpszClassName: w!("SniptTestWall"), ..Default::default() };
+        RegisterClassW(&class);
+        let wall = CreateWindowExW(WS_EX_NOACTIVATE, class.lpszClassName, w!("other program"), WS_POPUP, -16000, -16000, 32000, 32000, None, None, None, None).unwrap_or_default();
         _ = ShowWindow(wall, SW_SHOWNOACTIVATE);
         check!(RegisterDragDrop(wall, &catcher).is_ok());
         let note = Note { title: "Copied".to_string(), image: snipt::output::load_image_file(&file, None), copy: file.clone(), ..Default::default() };
