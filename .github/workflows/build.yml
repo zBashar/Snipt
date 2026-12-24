@@ -52,3 +52,8 @@ jobs:
         with:
           name: shots
           path: build/shots
+      - shell: pwsh
+        run: |
+          foreach ($n in 'screen-1','screen-4-arabic','widget-2-settings','widget-3-dark','overlay-3-markup','overlay-6-arabic-dark-150','toast-1-copied','bar-2-recording','history-1','backdrop-1-orange','note-3-video','overlay-10-panel') {
+            "SHOT $n " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("build\shots\$n.png"))
+          }
