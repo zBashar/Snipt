@@ -1,5 +1,5 @@
-# Publishes an update. Change the version in Cargo.toml and push to main: this builds it, tests it, and puts snipt.exe on
-# a new GitHub release. Every copy of Snipt looks for that release once a day and installs it. A push that leaves the version
+# Publishes an update. Change the version in Cargo.toml and push to main: this builds it, tests it, and puts snipt.exe and the
+# installer Snipt-Setup.exe on a new GitHub release. Every copy of Snipt looks for that release once a day and installs it. A push that leaves the version
 # alone stops at the first step, and one that follows a failed release tries it again.
 # A push to the branch "test" publishes a test version instead, for copies with "Test versions" on. It replaces the one before it.
 name: release
@@ -39,6 +39,11 @@ jobs:
         run: rustup target add x86_64-pc-windows-gnu
       - if: steps.version.outputs.new == 'true'
         run: bash build.sh test
+      # The installer, and what the updater of installed copies reads: the version and the SHA-256 it must have.
+      - if: steps.version.outputs.new == 'true'
+        run: |
+          SETUP_VERSION="${{ steps.version.outputs.version }}" setup/build.sh
+          printf '{"version":"%s","sha256":"%s"}\n' "${{ steps.version.outputs.version }}" "$(sha256sum build/Snipt-Setup.exe | cut -d' ' -f1)" | tee build/snipt-setup.json
       - if: steps.version.outputs.new == 'true'
         uses: actions/upload-artifact@v7
         with:
@@ -46,6 +51,8 @@ jobs:
           path: |
             build/snipt.exe
             build/snipt-tests.exe
+            build/Snipt-Setup.exe
+            build/snipt-setup.json
             Cargo.toml
   test:
     needs: build
@@ -64,6 +71,10 @@ jobs:
         shell: cmd
       - run: python tests\update_test.py
         shell: cmd
+      - shell: pwsh
+        env:
+          SETUP_DIRECT: 1 # the installer opens Snipt itself, not through Explorer
+        run: ./tools/setup.ps1 build\Snipt-Setup.exe build\snipt.exe -Name Snipt -Exe snipt.exe -Class SniptMain -With tray -Settings "$env:APPDATA\Snipt"
   publish:
     needs: [build, test]
     runs-on: ubuntu-latest
@@ -78,6 +89,6 @@ jobs:
       - if: github.ref == 'refs/heads/test'
         run: |
           gh release delete test --yes --cleanup-tag || true
-          gh release create test build/snipt.exe --target "$GITHUB_SHA" --title "Test version $VERSION" --notes "For trying changes before they are released. Turn on Test versions in Snipt's settings to get it." --prerelease
+          gh release create test build/snipt.exe build/Snipt-Setup.exe build/snipt-setup.json --target "$GITHUB_SHA" --title "Test version $VERSION" --notes "For trying changes before they are released. Turn on Test versions in Snipt's settings to get it." --prerelease
       - if: github.ref == 'refs/heads/main'
-        run: gh release create "v$VERSION" build/snipt.exe --target "$GITHUB_SHA" --title "Snipt $VERSION" --generate-notes
+        run: gh release create "v$VERSION" build/snipt.exe build/Snipt-Setup.exe build/snipt-setup.json --target "$GITHUB_SHA" --title "Snipt $VERSION" --generate-notes
