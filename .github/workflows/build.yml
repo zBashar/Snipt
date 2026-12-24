@@ -41,10 +41,8 @@ jobs:
         shell: cmd
       - run: python tests\update_test.py
         shell: cmd
-      # Filming on a machine with no graphics card and no sound says little about speed, so this never fails the build.
-      - run: build\snipt-tests.exe record 100 100 640 360 3 1080 build\try.mp4
+      # A copy from before Snipt was Rust becomes this one, and keeps its settings.
+      - run: |
+          curl -sSL -o build\snipt-1.3.1.exe https://github.com/zBashar/Snipt/releases/download/v1.3.1/snipt.exe
+          python tests\update_test.py build\snipt-1.3.1.exe
         shell: cmd
-        continue-on-error: true
-      - run: build\snipt-tests.exe encode 0 640 360 1080 2 build\try2.mp4
-        shell: cmd
-        continue-on-error: true

@@ -1,5 +1,6 @@
 """Tests updating for real, without GitHub: a pretend release server on this PC, a running copy of Snipt, and the real updater.
-Usage: python tests/update_test.py   (after bash build.sh test)"""
+Usage: python tests/update_test.py   (after bash build.sh test)
+       python tests/update_test.py older-snipt.exe   the same, starting from an earlier release, such as the last one written in C++"""
 import hashlib, http.server, json, os, shutil, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -16,12 +17,14 @@ app = open(APP, "rb").read()
 version = next(l.split('"')[1] for l in open(os.path.join(ROOT, "Cargo.toml"), encoding="utf-8") if l.startswith("version = "))
 # A name of its own, so this copy never talks to one the user is running
 APART = [("Snipt.OneInstance", "Snipt.TwoInstance"), ("SniptMain", "SniptMaix")]
-old = patched(app, APART)
+# With another exe named, that one is the copy people have, and this build is what it becomes
+earlier = len(sys.argv) > 1
+old = patched(open(sys.argv[1], "rb").read() if earlier else app, APART)
 # Later versions, spelled with as many characters as the real one so they fit in its place inside the exe
 LATER = "".join("9" if c.isdigit() else c for c in version)
 OTHER = LATER[:-1] + "8"
-new = patched(old, [(version, LATER)])
-wrong = patched(old, [(version, OTHER)])
+new = patched(patched(app, APART), [(version, LATER)])
+wrong = patched(patched(app, APART), [(version, OTHER)])
 sha = lambda d: "sha256:" + hashlib.sha256(d).hexdigest()
 
 class GitHub(http.server.BaseHTTPRequestHandler):
@@ -51,7 +54,9 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 folder = tempfile.mkdtemp(prefix="snipt-update-")
 exe = os.path.join(folder, "snipt.exe")
 open(exe, "wb").write(old)
-open(os.path.join(folder, "snipt.ini"), "w", encoding="utf-16").write("[snipt]\nreplaceSnippingTool=0\nareaKey=0\nwidgetKey=0\nagainKey=0\ncornerButton=0\nautoUpdate=0\n")
+KEPT = ["arabic=1", "jpg=1", "dark=1", "folder=C:\\Pictures\\\u0635\u0648\u0631"]
+ini = os.path.join(folder, "snipt.ini")
+open(ini, "w", encoding="utf-16").write("[snipt]\nreplaceSnippingTool=0\nareaKey=0\nwidgetKey=0\nagainKey=0\ncornerButton=0\nautoUpdate=0\n" + "\n".join(KEPT) + "\n")
 running = subprocess.Popen([exe, "tray"])
 failed = 0
 def check(name, ok):
@@ -84,6 +89,8 @@ try:
         try: os.remove(exe); break
         except PermissionError: pass
     check("and it quits cleanly", not os.path.exists(exe))
+    settings = open(ini, encoding="utf-16").read().splitlines()
+    check("the settings are as they were", all(line in settings for line in KEPT))
 finally:
     if running.poll() is None: running.kill()
     if os.path.exists(exe): subprocess.run([exe, "quit"], timeout=10)
