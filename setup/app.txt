@@ -1,0 +1,21 @@
+# What the installer needs to know about this program. The code in src/ is the same for all our programs: only this
+# file, the icon and build.sh differ.
+name = Snipt
+exe = snipt.exe
+publisher = Bashar
+about = https://github.com/zBashar/Snipt
+# The window that is asked to close before files are replaced or removed. Snipt gives Print Screen back as it leaves.
+class = SniptMain
+# The value under "Run" in the registry that starts the program with Windows, and whether the box starts ticked.
+# "tray": Snipt waits beside the clock without opening its menu.
+run = Snipt
+run with = tray
+start = yes
+# Someone who had Snipt already gets it back the same quiet way.
+again with = tray
+# Where the settings are. They stay through updates and removal, unless the person asks otherwise.
+settings = %APPDATA%\Snipt
+removed = Print Screen is back with Snipping Tool.
+removed ar = عاد مفتاح Print Screen إلى أداة القص.
+# Where newer versions come from. The updater asks nowhere else.
+releases = https://github.com/zBashar/Snipt/releases

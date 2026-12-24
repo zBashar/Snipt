@@ -3,3 +3,4 @@ target/
 .vs/
 *.user
 dist/
+setup/target/

@@ -6,8 +6,12 @@ jobs:
   # Snipt is built on Linux for Windows: Rust, with the MinGW linker.
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+      - id: version
+        run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
       - run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix
       - run: rustup target add x86_64-pc-windows-gnu
       - run: bash build.sh test
@@ -27,6 +31,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
+          pattern: snipt*
           path: build
           merge-multiple: true
       - run: build\snipt-tests.exe build\shots
@@ -52,8 +57,52 @@ jobs:
         with:
           name: shots
           path: build/shots
+  # The installer: the same snipt.exe with a small program in front of it, tried on a real Windows desktop.
+  setup:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: snipt
+          path: build
+      - run: rustup target add x86_64-pc-windows-gnu
+      - run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            setup/target
+          key: setup-${{ hashFiles('setup/Cargo.lock', 'setup/src/**') }}
+          restore-keys: setup-
+      - run: SETUP_VERSION="${{ needs.build.outputs.version }}" setup/build.sh
+      # What the updater on people's PCs reads: the version, and the SHA-256 the installer must have.
+      - run: printf '{"version":"%s","sha256":"%s"}\n' "${{ needs.build.outputs.version }}" "$(sha256sum build/Snipt-Setup.exe | cut -d' ' -f1)" | tee build/snipt-setup.json
+      - if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/test'
+        run: echo "SETUP $(base64 -w0 build/Snipt-Setup.exe)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: setup
+          path: |
+            build/Snipt-Setup.exe
+            build/snipt-setup.json
+            build/snipt.exe
+            tools/setup.ps1
+  setup-test:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [windows-latest, windows-11-arm]
+    name: installer on ${{ matrix.on }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: setup
       - shell: pwsh
-        run: |
-          foreach ($n in 'screen-1','screen-4-arabic','widget-2-settings','widget-3-dark','overlay-3-markup','overlay-6-arabic-dark-150','toast-1-copied','bar-2-recording','history-1','backdrop-1-orange','note-3-video','overlay-10-panel') {
-            "SHOT $n " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("build\shots\$n.png"))
-          }
+        env:
+          SETUP_DIRECT: 1 # the installer opens Snipt itself, not through Explorer
+        run: ./tools/setup.ps1 build\Snipt-Setup.exe build\snipt.exe -Name Snipt -Exe snipt.exe -Class SniptMain -With tray -Settings "$env:APPDATA\Snipt"

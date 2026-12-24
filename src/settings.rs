@@ -336,7 +336,16 @@ pub fn prepare_shortcuts() {
     if PORTABLE.load(Ordering::Relaxed) || (s.start_menu && s.exe == exe) {
         return;
     }
+    // An installed copy is in the Start menu already, for everyone on the PC: the installer put it there and takes it
+    // away again. A shortcut of this person's own from before would show Snipt twice, and stay behind after removal.
+    let installed = crate::update::installed();
+    if installed {
+        set_shortcut(Place::StartMenu, false);
+    }
     for place in [Place::StartMenu, Place::Desktop] {
+        if installed && place == Place::StartMenu {
+            continue;
+        }
         if has_shortcut(place) || (place == Place::StartMenu && !s.start_menu) {
             set_shortcut(place, true);
         }
