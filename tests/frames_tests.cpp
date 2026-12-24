@@ -88,8 +88,49 @@ static ImageRef Suite(Argb around, bool upright)
     return s.ToImage();
 }
 
+// The Start menu and the like: a panel with a thin line around it and round corners, in the middle of a window with room to spare.
+static void Flyout(Surface& s, const RECT& r, Argb colour, Argb border)
+{
+    for (int y = 0; y < H(r); y++)
+    {
+        const int from = std::min(y, H(r) - 1 - y), in = from < 8 ? 8 - (int)sqrt(64.0 - (8 - from) * (8 - from)) : 0;
+        s.Fill(Box(r.left + in, r.top + y, W(r) - 2 * in, 1), border);
+        if (from > 0) s.Fill(Box(r.left + in + 1, r.top + y, W(r) - 2 * in - 2, 1), colour);
+    }
+}
+
+static void TestFlyouts()
+{
+    for (const bool dark : { false, true })
+        for (const bool busy : { false, true })
+        {
+            Surface s;
+            s.Create(1024, 768);
+            s.Begin();
+            s.Fill(Box(0, 0, 1024, 768), 0xFF3A6EA5);
+            if (busy) for (int i = 0; i < 6000; i++) s.Fill(Box(i * 7919 % 1024, i * 104729 % 768, 3 + i % 11, 2 + i % 5), 0xFF000000 | i * 2654435761u >> 8);
+            s.Fill(Box(100, 60, 800, 500), 0xFFFFFFFF); // a program behind it
+            const Argb colour = dark ? 0xFF202020 : 0xFFF0F0F0, border = dark ? 0xFF454545 : 0xFFB8B8B8;
+            const RECT start = Box(191, 38, 642, 670), notes = Box(676, 364, 336, 232), calendar = Box(676, 608, 336, 100);
+            auto found = [&](RECT window) { s.End(); auto list = FlyoutPanels(*s.ToImage(), window, 1); s.Begin(); return list; };
+            CHECK(found({ 112, 26, 912, 720 }).empty()); // nothing there yet
+            Flyout(s, notes, colour, border);
+            Flyout(s, calendar, colour, border);
+            const auto two = found({ 664, 0, 1024, 720 });
+            CHECK(two.size() == 2 && Same(two[0], notes) && Same(two[1], calendar));
+            Flyout(s, start, colour, border);
+            s.Fill(Box(192, 640, 640, 1), border); // the line above your name
+            s.Fill(Box(224, 71, 576, 32), dark ? 0xFF303030 : 0xFFFFFFFF); // the search box
+            const auto one = found({ 112, 26, 912, 720 });
+            CHECK(one.size() == 1 && Same(one[0], start));
+            CHECK(found({ 5000, 0, 6000, 720 }).empty() && found({ 0, 0, 30, 30 }).empty());
+            s.End();
+        }
+}
+
 void TestFrames()
 {
+    TestFlyouts();
     {
         const ImageRef studio = Studio();
         const std::vector<RECT> frames = Frames(*studio, kCanvas);

@@ -545,7 +545,7 @@ LRESULT Widget::On(UINT message, WPARAM w, LPARAM l)
 bool WidgetIsOpen() { return widget && widget->hwnd; }
 bool WidgetJustLeft() { return GetTickCount64() - leftAt < 400; }
 
-static void Open(const Screen& screen, bool beside, Command mode)
+static void Open(const Screen& screen, bool beside, Command mode, const std::vector<RECT>& clear = {})
 {
     CloseWidget();
     settings.Load(); // the recorder saves its choices from another process
@@ -553,6 +553,17 @@ static void Open(const Screen& screen, bool beside, Command mode)
     widget->screen = screen;
     widget->beside = beside;
     widget->mode = mode;
+    widget->FitTo(screen);
+    auto covers = [&]
+    {
+        const RECT r = PlaceAtHome(widget->home, widget->Size(), screen);
+        return std::any_of(clear.begin(), clear.end(), [&](const RECT& c) { return !Empty(Clip(c, r)); });
+    };
+    if (covers()) // quick settings and notifications open in the same corner
+    {
+        widget->home.right = false;
+        if (covers()) widget->home.right = true;
+    }
     widget->Show();
 }
 
@@ -564,9 +575,9 @@ void OpenWidget()
     Open(ScreenAt(Screens(), cursor), false, Command::None);
 }
 
-void OpenWidgetBeside(const Screen& screen, Command mode)
+void OpenWidgetBeside(const Screen& screen, Command mode, const std::vector<RECT>& clear)
 {
-    Open(screen, true, mode);
+    Open(screen, true, mode, clear);
 }
 
 void ShowWidgetBeside(bool visible)

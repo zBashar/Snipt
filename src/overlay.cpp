@@ -1491,6 +1491,7 @@ LRESULT Overlay::On(UINT message, WPARAM w, LPARAM l)
     case WM_SETCURSOR: SetCursor(Cursor()); return TRUE;
     case WM_ERASEBKGND: return 1;
     case WM_ACTIVATE:
+        if (LOWORD(w) == WA_INACTIVE && GetForegroundWindow() == hwnd) return 0; // only for a moment, while the Start menu went away
         if (LOWORD(w) == WA_INACTIVE && !finished && stage == Stage::Hover && !OwnWindow((HWND)l)) PostMessageW(hwnd, WM_CLOSE, 0, 0);
         return 0;
     case WM_CLOSE: Complete(Finish::Cancel); return 0;

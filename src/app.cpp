@@ -89,11 +89,20 @@ static void TapUnassignedKey()
 
 void TakeForeground(HWND hwnd)
 {
-    if (!SetForegroundWindow(hwnd) || GetForegroundWindow() != hwnd)
-    {
-        TapUnassignedKey();
-        SetForegroundWindow(hwnd);
-    }
+    auto taken = [hwnd] { return SetForegroundWindow(hwnd) && GetForegroundWindow() == hwnd; };
+    auto insist = [&] { TapUnassignedKey(); return taken(); };
+    if (!taken() && !insist())
+        if (const HWND flyout = FlyoutInFront())
+        {
+            PutAway(flyout);
+            // Windows then brings back the program that was in front before, sometimes a moment later. Wait until it has settled.
+            for (int i = 0, calm = 0; i < 40 && calm < 6; i++, Sleep(10))
+            {
+                if (GetForegroundWindow() == hwnd) { calm++; continue; }
+                calm = 0;
+                if (!taken()) insist();
+            }
+        }
     SetFocus(hwnd);
 }
 
@@ -366,20 +375,41 @@ void OpenOverlay(Mode mode)
     POINT cursor;
     GetCursorPos(&cursor);
     std::vector<Screen> screens = Screens();
-    ImageRef shot = GrabScreen(VirtualBounds(screens));
+    const RECT all = VirtualBounds(screens);
+    const HWND flyout = FlyoutInFront();
+    ImageRef shot = GrabScreen(all);
     if (!shot) return;
     GetLocalTime(&captureTime);
     editing = false;
     overlay.reset(new Overlay(mode, OnFinish));
     Connect(*overlay);
     overlay->hint = mode != Mode::Area || settings.captures < 5;
-    overlay->Load(shot, screens, VisibleWindows(), cursor);
+    std::vector<GrabbableWindow> windows = VisibleWindows();
+    std::vector<RECT> open; // the menus in the picture, for Snipt's own to stay clear of
+    for (const GrabbableWindow& window : windows)
+    {
+        wchar_t kind[64] = L"";
+        GetClassNameW(window.hwnd, kind, 64);
+        for (const wchar_t* menu : { L"#32768", L"Xaml_WindowedPopupClass", L"TopLevelWindowForOverflowXamlIsland" }) // the last: hidden tray icons
+            if (!wcscmp(kind, menu)) open.push_back(window.bounds);
+    }
+    if (RECT r; flyout && GetWindowRect(flyout, &r)) // the Start menu and the like are not among those, and are in front of them
+    {
+        const std::vector<RECT> pieces = FlyoutPanels(*shot, Shift(r, -all.left, -all.top), GetDpiForWindow(flyout) / 96.f);
+        if (pieces.empty()) windows.insert(windows.begin(), { r, false });
+        for (const RECT& piece : pieces)
+        {
+            open.push_back(Shift(piece, all.left, all.top));
+            windows.insert(windows.begin(), { open.back(), true });
+        }
+    }
+    overlay->Load(shot, screens, windows, cursor);
     // The menu comes along, in its corner of the screen the pointer is on. The picture was already taken without it, and it
     // leaves the moment a selection starts, so it is never in the way of what is being selected either.
     overlay->onWaiting = [](bool waiting) { ShowWidgetBeside(waiting); };
     overlay->onKey = [](Command wanted) { if (!CaptureWith(wanted)) PostMessageW(mainWindow, WM_SNIPT, (WPARAM)wanted, 0); };
     overlay->Show();
-    OpenWidgetBeside(ScreenAt(screens, cursor), CommandOf(mode));
+    OpenWidgetBeside(ScreenAt(screens, cursor), CommandOf(mode), open);
 }
 
 static Screen ScreenWithPointer()
