@@ -40,5 +40,6 @@ rc /nologo /fo build\testobj\snipt.res res\snipt.rc || exit /b 1
 cl %FLAGS% /DSNIPT_TESTS /c /Fobuild\testobj\ src\*.cpp tests\*.cpp || exit /b 1
 link %LINK_FLAGS% /SUBSYSTEM:CONSOLE /OUT:build\snipt-tests.exe build\testobj\*.obj build\testobj\snipt.res %LIBS% || exit /b 1
 build\snipt-tests.exe build\shots || exit /b 1
+build\snipt-tests.exe capture || exit /b 1
 build\snipt-tests.exe clipboard
 exit /b %errorlevel%

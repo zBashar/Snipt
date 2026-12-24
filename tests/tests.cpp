@@ -18,6 +18,7 @@ int PacketTest(int seconds);
 int BeepTest(int seconds);
 int SourcesTest(wchar_t** arguments);
 int UnseenTest(int x, int y);
+int CaptureTest();
 void TestSharing(); // sharing_tests.cpp
 int ReadCodesIn(const wchar_t* list);
 int FramesIn(wchar_t** arguments); // frames_tests.cpp
@@ -1620,6 +1621,7 @@ int wmain(int argc, wchar_t** argv)
     if (argc > 1 && !wcscmp(argv[1], L"github")) return GitHubTest();
     if (argc > 3 && !wcscmp(argv[1], L"update")) return UpdateTest(argv[2], argv[3]);
     if (argc > 3 && !wcscmp(argv[1], L"unseen")) return UnseenTest(_wtoi(argv[2]), _wtoi(argv[3]));
+    if (argc > 1 && !wcscmp(argv[1], L"capture")) return CaptureTest();
     if (argc > 6 && !wcscmp(argv[1], L"sources")) return SourcesTest(argv + 2);
     if (argc > 2 && !wcscmp(argv[1], L"beep")) return BeepTest(_wtoi(argv[2]));
     if (argc > 2 && !wcscmp(argv[1], L"packets"))

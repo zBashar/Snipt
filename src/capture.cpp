@@ -86,6 +86,7 @@ ImageRef GrabScreen(RECT area)
     }
     DeleteDC(memory);
     ReleaseDC(nullptr, screen);
+    if (image) RedoHdrScreens(*image, area); // this way of reading burns the bright parts of a screen with HDR on
     return image;
 }
 

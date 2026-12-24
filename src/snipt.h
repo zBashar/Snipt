@@ -71,6 +71,8 @@ std::vector<Screen> Screens();
 Screen ScreenAt(const std::vector<Screen>& screens, POINT p);
 RECT VirtualBounds(const std::vector<Screen>& screens);
 ImageRef GrabScreen(RECT area);
+ImageRef GrabByCapture(HMONITOR monitor); // hdr.cpp: one whole screen, read the way videos are
+void RedoHdrScreens(Image& picture, RECT area);
 std::vector<GrabbableWindow> VisibleWindows();
 wstring ProgramOf(HWND window); // the name of its exe file
 HWND FlyoutInFront(); // the Start menu, search, quick settings, notifications or Task View, when one is open

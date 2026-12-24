@@ -328,3 +328,27 @@ int UnseenTest(int x, int y)
     printf("green pixels in the screenshot: ordinary window %d, excluded window %d; offered as a window to click: %d and %d\n", seen[0], seen[1], listed[0], listed[1]);
     return seen[0] == 3600 && seen[1] == 0 ? 0 : 1;
 }
+
+// snipt-tests.exe capture: does the way screens with HDR on are read give the same picture as the ordinary way, on an ordinary screen?
+int CaptureTest()
+{
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    const Screen screen = ScreenAt(Screens(), { 0, 0 });
+    ULONGLONG start = GetTickCount64();
+    ImageRef usual = GrabScreen(screen.bounds);
+    ULONGLONG between = GetTickCount64();
+    ImageRef other = GrabByCapture(MonitorFromPoint({ screen.bounds.left, screen.bounds.top }, MONITOR_DEFAULTTONEAREST));
+    ULONGLONG end = GetTickCount64();
+    if (!usual) { printf("capture: no screen to read here\n"); return 0; }
+    if (!other) { printf("capture: this Windows cannot read the screen that way; screenshots stay as they were\n"); return 0; }
+    size_t same = 0, count = (size_t)usual->w * usual->h;
+    if (other->w == usual->w && other->h == usual->h)
+        for (size_t i = 0; i < count; i++)
+        {
+            Argb a = usual->px[i], b = other->px[i];
+            same += abs((int)(a >> 16 & 255) - (int)(b >> 16 & 255)) < 3 && abs((int)(a >> 8 & 255) - (int)(b >> 8 & 255)) < 3 && abs((int)(a & 255) - (int)(b & 255)) < 3;
+        }
+    printf("capture: %d x %d against %d x %d, %.2f%% of the pixels the same, %llu ms the usual way, %llu ms this way\n",
+        usual->w, usual->h, other->w, other->h, same * 100.0 / count, between - start, end - between);
+    return same >= count * 98 / 100 ? 0 : 1;
+}
