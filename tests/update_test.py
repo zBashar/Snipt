@@ -1,5 +1,5 @@
 """Tests updating for real, without GitHub: a pretend release server on this PC, a running copy of Snipt, and the real updater.
-Usage: python tests/update_test.py   (after build.cmd and build.cmd test)"""
+Usage: python tests/update_test.py   (after bash build.sh test)"""
 import hashlib, http.server, json, os, shutil, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -13,7 +13,7 @@ def patched(data, pairs):
     return data
 
 app = open(APP, "rb").read()
-version = next(v for v in [l.split('"')[1] for l in open(os.path.join(ROOT, "src", "version.h"), encoding="utf-8") if "SNIPT_VERSION " in l])
+version = next(l.split('"')[1] for l in open(os.path.join(ROOT, "Cargo.toml"), encoding="utf-8") if l.startswith("version = "))
 # A name of its own, so this copy never talks to one the user is running
 APART = [("Snipt.OneInstance", "Snipt.TwoInstance"), ("SniptMain", "SniptMaix")]
 old = patched(app, APART)

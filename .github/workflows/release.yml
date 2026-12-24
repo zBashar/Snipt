@@ -1,4 +1,4 @@
-# Publishes an update. Change the version in src/version.h and push to main: this builds it, tests it, and puts snipt.exe on
+# Publishes an update. Change the version in Cargo.toml and push to main: this builds it, tests it, and puts snipt.exe on
 # a new GitHub release. Every copy of Snipt looks for that release once a day and installs it. A push that leaves the version
 # alone stops at the first step, and one that follows a failed release tries it again.
 # A push to the branch "test" publishes a test version instead, for copies with "Test versions" on. It replaces the one before it.
@@ -11,46 +11,73 @@ permissions:
   contents: write
 concurrency: release-${{ github.ref }}
 jobs:
-  release:
-    runs-on: windows-latest
+  build:
+    runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      new: ${{ steps.version.outputs.new }}
     steps:
       - uses: actions/checkout@v7
       - id: version
         name: Read the version, and stop if it is already published
-        shell: pwsh
         run: |
-          $text = Get-Content src/version.h -Raw
-          if ($text -notmatch 'SNIPT_VERSION "(\d+)\.(\d+)\.(\d+)"') { throw "No version in src/version.h" }
-          $version = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
-          if ($text -notmatch "SNIPT_VERSION_NUMBERS $($Matches[1]),$($Matches[2]),$($Matches[3]),0") { throw "The two version lines in src/version.h do not match" }
-          gh release view "v$version" *> $null
-          $new = $LASTEXITCODE -ne 0
-          if ($env:GITHUB_REF -eq 'refs/heads/test') {
-            if (-not $new) { throw "$version is already released. Raise src/version.h first, or nobody will see this as newer." }
-            $n = $env:GITHUB_RUN_NUMBER
-            $text = $text.Replace("`"$version`"", "`"$version-test.$n`"").Replace("$($version.Replace('.', ',')),0", "$($version.Replace('.', ',')),$n")
-            Set-Content src/version.h $text -NoNewline
-            $version = "$version-test.$n"
-          }
-          "version=$version" >> $env:GITHUB_OUTPUT
-          "new=$new".ToLower() >> $env:GITHUB_OUTPUT
-          $global:LASTEXITCODE = 0
+          version=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' Cargo.toml | head -1)
+          if [ -z "$version" ]; then echo "No version in Cargo.toml"; exit 1; fi
+          if gh release view "v$version" > /dev/null 2>&1; then new=false; else new=true; fi
+          if [ "$GITHUB_REF" = refs/heads/test ]; then
+            if [ $new = false ]; then echo "$version is already released. Raise the version in Cargo.toml first, or nobody will see this as newer."; exit 1; fi
+            sed -i "s/^version = \"$version\"$/version = \"$version-test.$GITHUB_RUN_NUMBER\"/" Cargo.toml
+            version="$version-test.$GITHUB_RUN_NUMBER"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
       - if: steps.version.outputs.new == 'true'
-        run: .\build.cmd
-        shell: cmd
+        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix
       - if: steps.version.outputs.new == 'true'
-        run: .\build.cmd test
-        shell: cmd
+        run: rustup target add x86_64-pc-windows-gnu
       - if: steps.version.outputs.new == 'true'
-        run: python tests\update_test.py
+        run: bash build.sh test
+      - if: steps.version.outputs.new == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: snipt
+          path: |
+            build/snipt.exe
+            build/snipt-tests.exe
+            Cargo.toml
+  test:
+    needs: build
+    if: needs.build.outputs.new == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: snipt
+      - run: build\snipt-tests.exe build\shots
         shell: cmd
-      - if: steps.version.outputs.new == 'true' && github.ref == 'refs/heads/test'
-        shell: pwsh
+      - run: build\snipt-tests.exe capture
+        shell: cmd
+      - run: build\snipt-tests.exe clipboard
+        shell: cmd
+      - run: python tests\update_test.py
+        shell: cmd
+  publish:
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: snipt
+      - if: github.ref == 'refs/heads/test'
         run: |
-          gh release delete test --yes --cleanup-tag
-          gh release create test build/snipt.exe --target "${{ github.sha }}" --title "Test version ${{ steps.version.outputs.version }}" --notes "For trying changes before they are released. Turn on Test versions in Snipt's settings to get it." --prerelease
-      - if: steps.version.outputs.new == 'true' && github.ref == 'refs/heads/main'
-        shell: pwsh
-        run: gh release create "v${{ steps.version.outputs.version }}" build/snipt.exe --target "${{ github.sha }}" --title "Snipt ${{ steps.version.outputs.version }}" --generate-notes
+          gh release delete test --yes --cleanup-tag || true
+          gh release create test build/snipt.exe --target "$GITHUB_SHA" --title "Test version $VERSION" --notes "For trying changes before they are released. Turn on Test versions in Snipt's settings to get it." --prerelease
+      - if: github.ref == 'refs/heads/main'
+        run: gh release create "v$VERSION" build/snipt.exe --target "$GITHUB_SHA" --title "Snipt $VERSION" --generate-notes

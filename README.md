@@ -166,8 +166,8 @@ Run `build\snipt-tests.exe bench` to time it on your PC.
 ## Replacing Snipping Tool
 
 Print Screen, Win+Shift+S and Win+Shift+R belong to Windows. To answer them, Snipt uses a keyboard hook that looks for
-those three shortcuts and passes every other key straight on. Nothing is stored or logged. It is one short function, `OnKey` in
-[src/app.cpp](src/app.cpp). Turn it off with **Replace Snipping Tool**, or quit Snipt, and Windows has them back.
+those three shortcuts and passes every other key straight on. Nothing is stored or logged. It is one short function, `on_key` in
+[src/app.rs](src/app.rs). Turn it off with **Replace Snipping Tool**, or quit Snipt, and Windows has them back.
 No Windows setting is changed to do this.
 
 ## Updates
@@ -179,11 +179,11 @@ the new version. **Check now** looks straight away. **Automatic updates** turns 
 **Test versions** is off at first. Turn it on to get changes before everyone else. They may have rough edges. Snipt then looks every
 hour. Turn it off again and you stay on the version you have until a newer full release comes out.
 
-This happens in a process of its own that ends right after. All of it is in [src/update.cpp](src/update.cpp).
+This happens in a process of its own that ends right after. All of it is in [src/update.rs](src/update.rs).
 
 ### Publishing one
 
-Raise the version in [src/version.h](src/version.h), commit and push to `main`. GitHub builds it, tests it and publishes the
+Raise the version in [Cargo.toml](Cargo.toml), commit and push to `main`. GitHub builds it, tests it and publishes the
 release. Everyone's copy finds it within a day.
 
 To try it first, raise the version and push to the branch `test` instead. That replaces the one test version there is, and only
@@ -218,41 +218,47 @@ Artboards are found in the frozen picture of the screen, so nothing more is aske
 
 ## Build it
 
-Install the free [Build Tools for Visual Studio](https://visualstudio.microsoft.com/downloads/) with
-"Desktop development with C++", then:
+Snipt is written in Rust and built for Windows on Linux, or on Windows in WSL. Install [Rust](https://rustup.rs) and the MinGW
+linker, then:
 
 ```
-build.cmd
-build.cmd test
+rustup target add x86_64-pc-windows-gnu
+sudo apt install g++-mingw-w64-x86-64-posix
+bash build.sh
+bash build.sh test
 ```
 
-The tests do not touch your clipboard, mouse or settings. They also render every screen to `build\shots`, and
+That makes `build\snipt.exe` and `build\snipt-tests.exe`. Run the tests on Windows: `build\snipt-tests.exe build\shots`.
+They do not touch your clipboard, mouse or settings. They also render every screen to `build\shots`, and
 `build\snipt-tests.exe pictures docs` draws most of the pictures on this page.
 `build\snipt-tests.exe encode 0 2560 1440 2160 5 out.mp4` shows whether a PC keeps up with 2160p.
 `python tests\update_test.py` updates a running copy from a pretend GitHub.
 
 | File | |
 | --- | --- |
-| `src/app.cpp` | Tray, shortcuts, where captures go |
-| `src/overlay.cpp` | Selecting and marking up |
-| `src/parts.cpp` | Finding the panels inside a window |
-| `src/frames.cpp` | Finding artboards, and the picture in a video preview |
-| `src/flyouts.cpp` | The Start menu and other things that stay in front of everything |
-| `src/output.cpp` | The clipboard, files and folders |
-| `src/widget.cpp` | The menu and its settings |
-| `src/popups.cpp`, `src/drag.cpp` | The note after a snip, dragging it out, pins |
-| `src/history.cpp` | Recent snips |
-| `src/backdrop.cpp` | Backgrounds |
-| `src/private.cpp` | Finding e-mail addresses and phone numbers |
-| `src/qr.cpp` | Reading QR codes |
-| `src/update.cpp`, `src/version.h` | Updates |
-| `src/shapes.cpp` | Arrows, labels, blur |
-| `src/stitch.cpp`, `src/longpage.cpp` | Whole pages |
-| `src/ocr.cpp` | Copying text |
-| `src/video.cpp`, `src/sound.cpp`, `src/recordbar.cpp` | Recording video, its sound, and its bar |
-| `src/gif.cpp` | GIFs |
-| `src/surface.cpp` | Drawing, colours, icons |
-| `src/settings.cpp` | Settings and all the words, in both languages |
+| `src/app.rs` | Tray, shortcuts, where captures go |
+| `src/overlay.rs` | Selecting and marking up |
+| `src/anim.rs` | Motion: how windows arrive, leave and glow |
+| `src/parts.rs` | Finding the panels inside a window |
+| `src/frames.rs` | Finding artboards, and the picture in a video preview |
+| `src/flyouts.rs` | The Start menu and other things that stay in front of everything |
+| `src/capture.rs`, `src/hdr.rs` | Reading the screen, also with HDR on |
+| `src/output.rs` | The clipboard, files and folders |
+| `src/widget.rs` | The menu and its settings |
+| `src/popups.rs`, `src/drag.rs` | The note after a snip, dragging it out, pins |
+| `src/history.rs` | Recent snips |
+| `src/backdrop.rs` | Backgrounds |
+| `src/private.rs` | Finding e-mail addresses and phone numbers |
+| `src/qr.rs` | Reading QR codes |
+| `src/update.rs` | Updates |
+| `src/shapes.rs` | Arrows, labels, blur |
+| `src/stitch.rs`, `src/longpage.rs` | Whole pages |
+| `src/ocr.rs` | Copying text |
+| `src/video.rs`, `src/sound.rs`, `src/recordbar.rs` | Recording video, its sound, and its bar |
+| `src/gif.rs` | GIFs |
+| `src/late.rs` | Loading video and network parts of Windows only when they are needed |
+| `src/surface.rs`, `src/icons.rs` | Drawing, colours, icons |
+| `src/settings.rs`, `src/words.rs` | Settings, and all the words in both languages |
 
 ## Licence
 

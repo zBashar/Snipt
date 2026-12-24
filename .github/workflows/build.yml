@@ -3,17 +3,41 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-latest
+  # Snipt is built on Linux for Windows: Rust, with the MinGW linker.
+  build:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: .\build.cmd
-        shell: cmd
-      - run: .\build.cmd test
-        shell: cmd
-      - run: python tests\update_test.py
-        shell: cmd
+      - run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix
+      - run: rustup target add x86_64-pc-windows-gnu
+      - run: bash build.sh test
       - uses: actions/upload-artifact@v7
         with:
           name: snipt
           path: build/snipt.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: snipt-tests
+          path: build/snipt-tests.exe
+  # And tried where it runs.
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: build
+          merge-multiple: true
+      - run: build\snipt-tests.exe build\shots
+        shell: cmd
+      - run: build\snipt-tests.exe
+        shell: cmd
+        env:
+          SNIPT_SMALL_SCREEN: 1
+      - run: build\snipt-tests.exe capture
+        shell: cmd
+      - run: build\snipt-tests.exe clipboard
+        shell: cmd
+      - run: python tests\update_test.py
+        shell: cmd

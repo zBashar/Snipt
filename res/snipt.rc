@@ -1,12 +1,10 @@
 #include <winver.h>
-#include "../src/version.h"
 SNIPT ICON "snipt.ico"
-READEX RCDATA "ReadexPro-Medium-subset.ttf"
 1 24 "snipt.manifest"
 
 1 VERSIONINFO
-FILEVERSION SNIPT_VERSION_NUMBERS
-PRODUCTVERSION SNIPT_VERSION_NUMBERS
+FILEVERSION NUMBERS
+PRODUCTVERSION NUMBERS
 FILEOS 0x40004L
 FILETYPE 0x1L
 BEGIN
@@ -15,9 +13,9 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "FileDescription", "Snipt"
-            VALUE "FileVersion", SNIPT_VERSION
+            VALUE "FileVersion", VERSION
             VALUE "ProductName", "Snipt"
-            VALUE "ProductVersion", SNIPT_VERSION
+            VALUE "ProductVersion", VERSION
             VALUE "LegalCopyright", "MIT License"
             VALUE "OriginalFilename", "snipt.exe"
         END
