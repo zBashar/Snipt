@@ -1271,6 +1271,34 @@ static DWORD WINAPI SwapTest(void*)
     CHECK(!OverlayIsOpen() && !WidgetIsOpen());
     Settle(50);
 
+    // Esc closes it although another program has the keyboard: first the label being typed, then all of it
+    Run(Command::Area);
+    capture = FindWindowW(L"SniptWindow", L"Snipt capture");
+    mouse(capture, WM_LBUTTONDOWN, 100, 100);
+    mouse(capture, WM_MOUSEMOVE, 400, 300);
+    mouse(capture, WM_LBUTTONUP, 400, 300);
+    SendMessageW(capture, WM_KEYDOWN, 'T', 0);
+    click(capture, 200, 200);
+    SendMessageW(capture, WM_CHAR, L'a', 0);
+    const WPARAM escape = 5; // KeyEscape in app.cpp
+    SendMessageW(mainWindow, WM_HOTKEY, escape, 0);
+    CHECK(OverlayIsOpen());
+    SendMessageW(mainWindow, WM_HOTKEY, escape, 0);
+    CHECK(!OverlayIsOpen() && !WidgetIsOpen());
+    SendMessageW(mainWindow, WM_HOTKEY, escape, 0); // one too many does nothing
+    CHECK(!OverlayIsOpen() && !WidgetIsOpen());
+    Settle(50);
+
+    // Left and returned to, it has the keyboard again
+    Run(Command::Area);
+    capture = FindWindowW(L"SniptWindow", L"Snipt capture");
+    SetActiveWindow(menu());
+    CHECK(GetFocus() == menu());
+    SetActiveWindow(capture);
+    CHECK(OverlayIsOpen() && GetFocus() == capture);
+    CancelCapture();
+    Settle(50);
+
     // A delay chosen on the capture screen: step aside, count down, come back
     Run(Command::Area);
     int seconds3 = 360 - 14 - 20 - 38;
@@ -1349,6 +1377,18 @@ static void TestTakeover()
     CHECK(key('A', true) == 0 && key(VK_LWIN, true) == 0);
     WaitFor(WM_SNIPT, 60, &command);
     CHECK(command == 0);
+}
+
+static void TestEscapeTaps()
+{
+    auto tap = [](EscapeTaps& taps, ULONGLONG at) { const bool first = taps.Enough(true, at), again = taps.Enough(true, at + 20), up = taps.Enough(false, at + 60); return first && !again && !up; };
+    EscapeTaps quick;
+    CHECK(!quick.Enough(true, 900) && !quick.Enough(false, 950)); // held since before
+    CHECK(!tap(quick, 1000) && !tap(quick, 1200) && tap(quick, 1400));
+    CHECK(!tap(quick, 1600)); // only once
+    EscapeTaps slow;
+    slow.Enough(false, 0);
+    CHECK(!tap(slow, 1000) && !tap(slow, 2000) && !tap(slow, 3000) && !tap(slow, 3200) && tap(slow, 3400));
 }
 
 static void OpenMailbox()
@@ -1621,6 +1661,7 @@ int wmain(int argc, wchar_t** argv)
     TestWorstCases();
     WaitForSingleObject(CreateThread(nullptr, 0, SwapTest, nullptr, 0, nullptr), 20000);
     TestTakeover();
+    TestEscapeTaps();
     TestReading();
     TestSharing();
     ForgetCopies();

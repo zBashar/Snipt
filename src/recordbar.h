@@ -30,6 +30,7 @@ struct RecordBar : Window
 private:
     Recorder recorder;
     Outline outline;
+    EscapeTaps givingUp; // before recording. During it, Esc belongs to the program being filmed
     wstring path;
     int Px(float v) const { return (int)roundf(v * scale); }
     int ZoneAt(POINT p) const;

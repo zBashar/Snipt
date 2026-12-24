@@ -215,6 +215,7 @@ bool UpdateToast(const wstring& text)
 }
 
 bool ToastIsOpen() { return toast && toast->hwnd; }
+void CloseToast() { if (ToastIsOpen()) toast->Destroy(); }
 
 // ---------------------------------------------------------------- outline
 

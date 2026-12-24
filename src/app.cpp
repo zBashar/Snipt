@@ -23,6 +23,8 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM w, LPARAM l)
         self->hwnd = hwnd;
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)self);
     }
+    // Whoever comes to the front gets the keyboard too. Without this, Esc never reaches a window that was left and returned to.
+    if (self && message == WM_ACTIVATE && LOWORD(w) != WA_INACTIVE && !HIWORD(w)) SetFocus(hwnd);
     return self ? self->On(message, w, l) : DefWindowProcW(hwnd, message, w, l);
 }
 
@@ -87,6 +89,8 @@ static void TapUnassignedKey()
     SendInput(2, keys, sizeof(INPUT));
 }
 
+static void CatchEscape(bool on);
+
 void TakeForeground(HWND hwnd)
 {
     auto taken = [hwnd] { return SetForegroundWindow(hwnd) && GetForegroundWindow() == hwnd; };
@@ -94,6 +98,7 @@ void TakeForeground(HWND hwnd)
     if (!taken() && !insist())
         if (const HWND flyout = FlyoutInFront())
         {
+            CatchEscape(false); // Task View is about to be sent one
             PutAway(flyout);
             // Windows then brings back the program that was in front before, sometimes a moment later. Wait until it has settled.
             for (int i = 0, calm = 0; i < 40 && calm < 6; i++, Sleep(10))
@@ -108,7 +113,7 @@ void TakeForeground(HWND hwnd)
 
 // ---------------------------------------------------------------- shortcuts
 
-enum { KeyArea = 1, KeyWidget, KeyAgain, KeyPrintScreen };
+enum { KeyArea = 1, KeyWidget, KeyAgain, KeyPrintScreen, KeyEscape };
 static std::vector<UINT> failedKeys;
 static HANDLE hookThread = nullptr;
 static DWORD hookThreadId = 0;
@@ -189,6 +194,33 @@ void ApplyHotkeys()
         WaitForSingleObject(ready, 1000);
     }
     CloseHandle(ready);
+}
+
+// The capture screen covers everything, so Esc has to close it even when another program took the keyboard. Only then does Snipt
+// ask Windows for that key, and it gives it back as soon as it has the keyboard again or the capture is over.
+static void CatchEscape(bool on)
+{
+    static bool caught = false;
+    if (on == caught) return;
+    if (on) caught = RegisterHotKey(mainWindow, KeyEscape, MOD_NOREPEAT, VK_ESCAPE) != 0;
+    else { UnregisterHotKey(mainWindow, KeyEscape); caught = false; }
+}
+
+static void WatchEscape()
+{
+    const HWND front = GetForegroundWindow();
+    const bool ours = front && front != mainWindow && OwnWindow(front);
+    CatchEscape(OverlayIsOpen() && !ours && !FlyoutInFront()); // the Start menu closes on its own Esc, and the next one is for Snipt
+}
+
+bool EscapeTaps::Enough(bool held, ULONGLONG now)
+{
+    const bool pressed = held && !down;
+    down = held;
+    if (!pressed) return false;
+    taps = now - last < 600 ? taps + 1 : 1;
+    last = now;
+    return taps == 3;
 }
 
 bool HotkeyFailed(UINT key)
@@ -318,6 +350,8 @@ static bool editing = false; // what is on screen is an earlier snip, not a new 
 
 static void OnFinish(Finish finish, ImageRef image, RECT area, Argb colour)
 {
+    KillTimer(mainWindow, 4);
+    CatchEscape(false);
     CloseWidget(); // it was only there to help choose
     PostMessageW(mainWindow, WM_CLEANUP, 0, 0);
     if (finish == Finish::Cancel) return;
@@ -410,6 +444,8 @@ void OpenOverlay(Mode mode)
     overlay->onKey = [](Command wanted) { if (!CaptureWith(wanted)) PostMessageW(mainWindow, WM_SNIPT, (WPARAM)wanted, 0); };
     overlay->Show();
     OpenWidgetBeside(ScreenAt(screens, cursor), CommandOf(mode), open);
+    SetTimer(mainWindow, 4, 100, nullptr);
+    WatchEscape();
 }
 
 static Screen ScreenWithPointer()
@@ -459,6 +495,8 @@ void EditImage(ImageRef image)
     Connect(*overlay);
     overlay->LoadPicture(shot, screens, where, corners, cursor);
     overlay->Show();
+    SetTimer(mainWindow, 4, 100, nullptr);
+    WatchEscape();
 }
 
 bool IsLink(const wstring& text)
@@ -503,6 +541,7 @@ bool CaptureWith(Command wanted)
 
 static Command waiting = Command::None;
 static int secondsLeft = 0;
+static EscapeTaps givingUp; // while counting down
 
 static S NameOf(Command c)
 {
@@ -554,10 +593,13 @@ void Run(Command command, int delay)
         waiting = command;
         secondsLeft = delay;
         SetTimer(mainWindow, 1, 1000, nullptr);
+        givingUp = {};
+        SetTimer(mainWindow, 5, 20, nullptr);
         ShowToast(ToastKind::Wait, L(NameOf(command)), std::to_wstring(secondsLeft));
         return;
     }
     KillTimer(mainWindow, 1);
+    KillTimer(mainWindow, 5);
     waiting = Command::None;
     switch (command)
     {
@@ -630,6 +672,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT message, WPARAM w, LPARAM l)
         if (w == KeyArea || w == KeyPrintScreen) Run(Command::Area);
         else if (w == KeyWidget) Run(Command::Widget);
         else if (w == KeyAgain) Run(Command::SameArea);
+        else if (w == KeyEscape) { if (OverlayIsOpen()) overlay->KeyDown(VK_ESCAPE, false, false); }
         else break; // Esc, while a long page is scrolling
         return 0;
     case WM_TRAY:
@@ -647,6 +690,14 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT message, WPARAM w, LPARAM l)
             else Run(waiting);
         }
         else if (w == 3) WatchUpdates();
+        else if (w == 4) WatchEscape();
+        else if (w == 5 && givingUp.Enough((GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0, GetTickCount64()))
+        {
+            KillTimer(hwnd, 1);
+            KillTimer(hwnd, 5);
+            waiting = Command::None;
+            CloseToast();
+        }
         else if (w == 2)
         {
             KillTimer(hwnd, 2);

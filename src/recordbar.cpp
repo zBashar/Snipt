@@ -135,6 +135,7 @@ void RecordBar::Show()
     Render();
     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
     UpdateWindow(hwnd);
+    SetTimer(hwnd, 2, 20, nullptr);
 }
 
 void RecordBar::Refit() // keeps the start side where it is, so Stop appears under the pointer that pressed Record
@@ -193,6 +194,7 @@ void RecordBar::Toggle()
     path = settings.folder + name;
     seconds = 0;
     stage = Recording;
+    KillTimer(hwnd, 2);
     Refit();
     recorder.Start(area, lines, on[0], on[1], path);
     SetTimer(hwnd, 1, 100, nullptr);
@@ -250,7 +252,8 @@ LRESULT RecordBar::On(UINT message, WPARAM w, LPARAM l)
     case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
     case WM_SNIPT: w ? Toggle() : End(); return 0; // from the tray app
     case WM_TIMER:
-        if (stage != Recording) return 0;
+        if (w == 2 && stage == Ready && givingUp.Enough((GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0, GetTickCount64())) { End(); return 0; }
+        if (w != 1 || stage != Recording) return 0;
         if (!recorder.Running()) { Save(); return 0; } // it stopped by itself, so say why
         if ((int)recorder.Seconds() != seconds) { seconds = (int)recorder.Seconds(); Refresh(); }
         return 0;

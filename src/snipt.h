@@ -257,6 +257,16 @@ void Run(Command command, int delay = 0);
 void ApplyHotkeys();
 void SuspendHotkeys();
 bool HotkeyFailed(UINT key);
+// Three quick presses of Esc, for when other programs should go on getting that key: counting down, or about to record.
+struct EscapeTaps
+{
+    bool Enough(bool held, ULONGLONG now); // ask often. True once, at the third press
+
+private:
+    bool down = true; // held since before does not count
+    int taps = 0;
+    ULONGLONG last = 0;
+};
 
 void OpenOverlay(Mode mode);
 bool OverlayIsOpen();

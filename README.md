@@ -106,6 +106,9 @@ While marking up: V select, A arrow, L line, R rectangle, O ellipse, P pen, H hi
 1 to 6 colour, `[` `]` size, F background, X hide e-mails and phone numbers, Ctrl+Z undo. Enter copies and closes, Ctrl+S saves, Ctrl+P pins, Ctrl+T copies text,
 Ctrl+L takes the whole page, Esc closes.
 
+Pressing Esc a few times always gets you out of a capture: while typing, with another program in front, during a countdown, or with the
+recording bar waiting. Once a recording is running, Esc is left to the program you are filming.
+
 For launchers and stream decks: `snipt.exe area | screen | video | page | text | colour | again | recent | folder | quit`.
 
 ## Ready to share

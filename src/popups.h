@@ -44,3 +44,4 @@ struct Outline : Window
 
 void SweepPins();
 bool ToastIsOpen();
+void CloseToast();
