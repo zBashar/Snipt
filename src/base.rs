@@ -367,6 +367,17 @@ pub fn dirty(hwnd: HWND, r: Option<Rect>) {
     }
 }
 
+/// Round corners, where Windows has them for windows (11 and later): only with the glass look, which is soft all over.
+/// The square look stays square. Windows' own thin border goes, since Snipt draws its own line.
+pub fn round_window(hwnd: HWND, round: bool) {
+    let corners: u32 = if round { 2 } else { 1 };
+    let no_border: u32 = 0xFFFFFFFE;
+    unsafe {
+        _ = DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(33), &corners as *const _ as *const _, 4);
+        _ = DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(34), &no_border as *const _ as *const _, 4);
+    }
+}
+
 pub fn cloak(hwnd: HWND) {
     let on = BOOL(1);
     unsafe { _ = DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &on as *const _ as *const _, 4) };

@@ -10,6 +10,7 @@ pub mod drag;
 pub mod flyouts;
 pub mod frames;
 pub mod gif;
+pub mod glass;
 pub mod hdr;
 pub mod history;
 pub mod icons;

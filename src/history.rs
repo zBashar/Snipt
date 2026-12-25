@@ -82,6 +82,8 @@ pub struct History {
     /// Where the list is on its way to `first`.
     scroll: Level,
     motion: Motion,
+    /// What is behind the window, blurred.
+    glass: Option<Image>,
 }
 
 static HISTORY: Ui<Option<Box<History>>> = Ui::new(None);
@@ -140,6 +142,7 @@ impl History {
             zones: Vec::new(),
             scroll: Level::at(0.0),
             motion: Motion::default(),
+            glass: None,
         }
     }
 
@@ -175,8 +178,7 @@ impl History {
         let at = self.flip(r);
         let over = self.hot == id;
         let down = over && self.pressed == id;
-        self.back.fill(&at, c.ink);
-        self.back.fill(&at.grow(-1), if down { c.accent } else if over { c.raise } else { c.panel });
+        self.back.cell(&at, if down { c.accent } else if over { c.raise } else { c.panel });
         let ink = if down { c.accent_ink } else { c.ink };
         match icon {
             Some(icon) => self.back.draw(icon, &at, 16.0 * self.scale, ink),
@@ -198,7 +200,10 @@ impl History {
         let scale = self.scale;
         let start = if settings().arabic { Align::Right } else { Align::Left };
         self.back.begin(None);
-        self.back.fill(&bx(0, 0, size.w, size.h), c.panel);
+        if crate::glass::on() && self.glass.is_none() {
+            self.glass = crate::glass::behind(if self.hwnd.is_invalid() { bx(0, 0, size.w, size.h) } else { window_rect(self.hwnd) });
+        }
+        self.back.ground(self.glass.as_ref(), c.panel);
         let head = self.px(HEAD);
         let foot = rect(0, size.h - self.px(FOOT), size.w, size.h);
 
@@ -221,7 +226,7 @@ impl History {
             let at = self.flip(cell);
             let picture = rect(at.left, at.top, at.right, at.top + thumb);
             let over = self.hot >= id_of(i, 0) && self.hot < id_of(i + 1, 0);
-            self.back.fill(&at, if over { c.raise } else { c.panel });
+            self.back.fill(&at, if over { c.raise } else { c.clear });
             let has_thumb = self.thumbs[i as usize].is_some();
             if let Some(image) = &self.thumbs[i as usize] {
                 self.back.draw_image(image, &picture);
@@ -246,8 +251,7 @@ impl History {
                 for (icon, name, what) in all {
                     let r = self.flip(bx(ax, y + thumb - self.px(30.0), self.px(26.0), self.px(26.0)));
                     let lit = self.hot == id_of(i, what);
-                    self.back.fill(&r, c.ink);
-                    self.back.fill(&r.grow(-1), if lit { c.accent } else { c.panel });
+                    self.back.cell(&r, if lit { c.accent } else if crate::glass::on() { c.strong } else { c.panel });
                     self.back.draw(icon, &r, 14.0 * scale, if lit { c.accent_ink } else { c.ink });
                     cells.push((r, id_of(i, what)));
                     if lit {
@@ -260,9 +264,9 @@ impl History {
                 self.back.frame(&at, c.accent, 1.max(self.px(3.0)));
             }
             if column != 0 {
-                self.back.fill(&self.flip(bx(left, y, 1, high)), c.ink);
+                self.back.fill(&self.flip(bx(left, y, 1, high)), c.line);
             }
-            self.back.fill(&bx(0, y + high - 1, size.w, 1), c.ink);
+            self.back.fill(&bx(0, y + high - 1, size.w, 1), c.line);
         }
         // Where the list is, when there is more of it than fits
         if self.rows() > rows {
@@ -275,7 +279,7 @@ impl History {
         // The head, on graph paper
         let side = self.px(30.0);
         let top = (head - side) / 2;
-        self.back.fill(&bx(0, 0, size.w, head), c.panel);
+        self.back.ground_in(self.glass.as_ref(), c.panel, &bx(0, 0, size.w, head));
         self.back.paper(&bx(0, 0, size.w, head), scale);
         self.back.say(l(S::History), &self.flip(rect(self.px(14.0), 0, self.px(200.0), head)), 18.0 * scale, c.ink, start);
         let mut x = size.w - self.px(14.0) - side;
@@ -285,7 +289,7 @@ impl History {
             x -= wide + self.px(6.0);
             self.button(bx(x, top, wide, side), CLEAR, None, l(S::Clear));
         }
-        self.back.fill(&bx(0, head - 1, size.w, 1), c.ink);
+        self.back.fill(&bx(0, head - 1, size.w, 1), c.line);
         let list = rect(0, head, size.w, foot.top);
         for (r, id) in cells {
             let seen = r.clip(&list);
@@ -300,10 +304,11 @@ impl History {
             let key = if s.replace_snipping_tool { "Win+Shift+S".to_string() } else if s.area_key != 0 { key_name(s.area_key) } else { key_name(s.widget_key) };
             self.back.say(&fill(S::HistoryEmptyNote, &key), &bx(self.px(14.0), head + self.px(60.0), size.w - self.px(28.0), self.px(24.0)), 12.5 * scale, c.muted, Align::Centre);
         }
+        self.back.ground_in(self.glass.as_ref(), c.panel, &foot);
         self.back.fill(&foot, c.bg);
-        self.back.fill(&bx(0, foot.top - 1, size.w, 1), c.ink);
+        self.back.fill(&bx(0, foot.top - 1, size.w, 1), c.line);
         self.back.say(&about, &rect(self.px(14.0), foot.top, size.w - self.px(14.0), foot.bottom), 11.5 * scale, c.ink, start);
-        self.back.frame(&bx(0, 0, size.w, size.h), c.ink, 1);
+        self.back.frame(&bx(0, 0, size.w, size.h), c.line, 1);
         self.back.end();
         self.fetch_thumbs();
     }
@@ -365,7 +370,9 @@ impl History {
     pub fn show(&mut self) {
         let r = place_at_home(&Home::default(), self.size(), &self.screen);
         open_window(self as *mut History, WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED, WS_POPUP, r, "Snipt recent");
+        round_window(self.hwnd, crate::glass::on());
         hide_from_captures(self.hwnd);
+        self.glass = if crate::glass::on() { crate::glass::behind(r) } else { None };
         self.render();
         self.motion.arrive(self.hwnd, r, (0, self.px(16.0)));
         cloak(self.hwnd);

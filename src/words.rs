@@ -156,9 +156,11 @@ pub enum S {
     Play,
     RecentSnips,
     HelpHistory,
+    Glass,
+    GlassNote,
 }
 
-const WORDS: [[&str; 2]; 152] = [
+const WORDS: [[&str; 2]; 154] = [
     ["Area", "منطقة"],
     ["Full screen", "الشاشة كاملة"],
     ["Whole page", "الصفحة كاملة"],
@@ -311,6 +313,8 @@ const WORDS: [[&str; 2]; 152] = [
     ["Play", "تشغيل"],
     ["Recent snips", "آخر اللقطات"],
     ["Your snips and recordings from the last week.", "لقطاتك وتسجيلاتك من الأسبوع الأخير."],
+    ["Glass", "زجاج"],
+    ["Menus show what is behind them, softly", "تُظهر القوائم ما خلفها بنعومة"],
 ];
 
 pub fn l(id: S) -> &'static str {

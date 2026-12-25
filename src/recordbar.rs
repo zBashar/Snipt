@@ -153,7 +153,7 @@ impl RecordBar {
     }
 
     pub fn render(&mut self) {
-        let c = colours();
+        let c = solid_colours();
         let size = self.size();
         if !self.back.create(size.w, size.h) {
             return;

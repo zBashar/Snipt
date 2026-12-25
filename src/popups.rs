@@ -79,6 +79,8 @@ pub struct Toast {
     /// How lit each button is.
     glow: [Level; 9],
     motion: Motion,
+    /// What is behind it, blurred.
+    glass: Option<Image>,
 }
 
 static TOAST: Ui<Option<Box<Toast>>> = Ui::new(None);
@@ -147,15 +149,20 @@ impl Toast {
             return;
         }
         self.zones.clear();
+        if crate::glass::on() && self.glass.as_ref().is_none_or(|g| g.w < size.w || g.h < size.h) {
+            // not shown by show_toast, or grown since: look again
+            let at = if self.hwnd.is_invalid() { bx(0, 0, size.w, size.h) } else { let r = window_rect(self.hwnd); bx(r.left, r.top, size.w, size.h) };
+            self.glass = crate::glass::behind(at);
+        }
         let arabic = settings().arabic;
         let flip = |r: Rect| if arabic { rect(size.w - r.right, r.top, size.w - r.left, r.bottom) } else { r };
         let px = |v: f32| (v * self.scale).round() as i32;
         let scale = self.scale;
         let actions = self.actions();
         let note = &self.note;
+        self.back.begin(None);
         let back = &mut self.back;
-        back.begin(None);
-        back.fill(&bx(0, 0, size.w, size.h), c.panel);
+        back.ground(self.glass.as_ref(), c.panel);
         let tile = flip(bx(px(12.0), px(12.0), px(44.0), px(44.0)));
         let wait = note.kind == ToastKind::Wait;
         back.fill(&tile, c.ink);
@@ -207,13 +214,12 @@ impl Toast {
         for a in &actions {
             let r = flip(bx(x, px(17.0), px(34.0), px(34.0)));
             let lit = self.glow[a.id as usize].now;
-            back.fill(&r, c.ink);
-            back.fill(&r.grow(-1), anim::blend(c.panel, c.accent, lit));
+            back.cell(&r, anim::blend(c.panel, c.accent, lit));
             back.draw(a.icon, &r, 17.0 * scale, anim::blend(c.ink, c.accent_ink, lit));
             self.zones.push((r, a.id));
             x += px(40.0);
         }
-        back.frame(&bx(0, 0, size.w, size.h), c.ink, 1);
+        back.frame(&bx(0, 0, size.w, size.h), c.line, 1);
         back.end();
     }
 
@@ -434,6 +440,8 @@ pub fn show_toast(note: Note) {
     let toast = unsafe { &mut *this };
     open_window(this, WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, WS_POPUP, place, "Snipt note");
     unsafe { _ = SetWindowDisplayAffinity(toast.hwnd, WDA_EXCLUDEFROMCAPTURE) }; // so it never shows up in the next capture
+    round_window(toast.hwnd, crate::glass::on());
+    toast.glass = if crate::glass::on() { crate::glass::behind(place) } else { None };
     toast.render();
     if replaces {
         toast.motion.stay(toast.hwnd, place);

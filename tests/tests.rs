@@ -930,6 +930,36 @@ fn test_looks() {
             check!(zone.0.left >= 0 && zone.0.right <= menu.back.w && zone.0.bottom <= menu.back.h);
         }
     }
+    // Without glass the menu is flat again, and nothing of it is see-through either way
+    for (name, dark, glass) in [("widget-6-flat", false, false), ("widget-7-flat-dark", true, false), ("widget-8-glass-dark-closed", true, true)] {
+        (settings().dark, settings().arabic, settings().glass) = (dark, false, glass);
+        let mut menu = new_menu();
+        menu.open = glass == false;
+        menu.render();
+        shot(&menu.back, name);
+        let raw = menu.back.raw();
+        check!(raw.px.iter().all(|p| p >> 24 == 255));
+        let flat = raw.at(raw.w / 2, raw.h - 60) == raw.at(raw.w / 2 + 40, raw.h - 60);
+        check!(glass || flat);
+    }
+    settings().glass = true;
+    {
+        // Glass: the same size as what it was made from, no detail left, and dark or light with the theme
+        let mut busy = Image::new(301, 203);
+        for (i, p) in busy.px.iter_mut().enumerate() {
+            *p = if (i / 7 + i / 301 / 5) % 2 == 0 { 0xFFFFFFFF } else { 0xFF2040C0 };
+        }
+        for dark in [false, true] {
+            settings().dark = dark;
+            let glass = snipt::glass::frost(&busy);
+            check!(glass.w == busy.w && glass.h == busy.h);
+            let light = |p: Argb| ((p >> 16 & 255) * 77 + (p >> 8 & 255) * 150 + (p & 255) * 29) >> 8;
+            let (a, b) = (light(glass.at(150, 100)), light(glass.at(153, 100)));
+            check!(a.abs_diff(b) <= 6); // neighbours that were black and white are now alike
+            check!(if dark { a < 110 } else { a > 150 });
+            check!(glass.px.iter().all(|p| p >> 24 == 255));
+        }
+    }
     settings().dark = false;
     for i in 0..4 {
         // the longest sentences there are, in both languages

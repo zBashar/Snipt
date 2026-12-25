@@ -173,6 +173,8 @@ pub struct Overlay {
     future: Vec<Vec<Shape>>,
 
     groups: Vec<Rect>,
+    /// The glass under each group, for the theme it was made in.
+    frosts: Vec<(Rect, bool, Option<Image>)>,
     hot: i32,
     pressed: i32,
     tip: i32,
@@ -273,6 +275,7 @@ impl Overlay {
             past: Vec::new(),
             future: Vec::new(),
             groups: Vec::new(),
+            frosts: Vec::new(),
             hot: -1,
             pressed: -1,
             tip: -1,
@@ -309,6 +312,7 @@ impl Overlay {
         self.back.create(image.w, image.h);
         self.limit = bx(0, 0, image.w, image.h);
         self.shot = image;
+        self.frosts.clear();
         let s = settings();
         self.look = Backdrop { style: s.backdrop, room: s.backdrop_room, shadow: s.backdrop_shadow, round: s.backdrop_round };
         self.mouse = point(cursor.x - area.left, cursor.y - area.top);
@@ -2035,7 +2039,7 @@ impl Overlay {
             let b = self.hint_box();
             if shows(&b) {
                 let c = colours();
-                self.back.fill(&b, c.panel);
+                self.back.fill(&b, plate());
                 self.back.frame(&b, INK, 1);
                 let more = self.hint_more();
                 self.back.say(self.hint_text(), &rect(b.left, b.top, b.right, if more.is_empty() { b.bottom } else { b.top + self.px(37.0) }), 14.0 * self.scale, c.ink, Align::Centre);
@@ -2126,7 +2130,7 @@ impl Overlay {
         self.back.frame(&centre.grow(1), accent(), 1);
 
         let strip = rect(b.left + 1, b.bottom - self.px(26.0), b.right - 1, b.bottom - 1);
-        self.back.fill(&strip, c.panel);
+        self.back.fill(&strip, plate());
         let pixel = shot.at(m.x.clamp(0, shot.w - 1), m.y.clamp(0, shot.h - 1));
         let chip = bx(strip.left + self.px(7.0), strip.top + (strip.h() - self.px(12.0)) / 2, self.px(12.0), self.px(12.0));
         self.back.fill(&chip, c.ink);
@@ -2139,6 +2143,12 @@ impl Overlay {
         self.back.draw_stroked(Icon::Copy, &bx(key.left - self.px(19.0), strip.top, self.px(16.0), strip.h()), 12.0 * self.scale, c.muted, 2.0);
         self.back.frame(&key, c.muted, 1);
         self.back.write("C", &key, 11.0 * self.scale, c.ink, Align::Centre, Face::Mono, false);
+    }
+
+    /// The theme or the glass changed while this is open.
+    pub fn look_changed(&mut self) {
+        self.frosts.clear();
+        dirty(self.hwnd, None);
     }
 
     fn draw_bar(&mut self, r: &Rect) {
@@ -2161,8 +2171,23 @@ impl Overlay {
                 rt.SetTransform(&translation(0.0, ((1.0 - self.bar_in.now) * self.px(8.0) as f32).round()));
             }
         }
-        for g in &self.groups {
-            self.back.fill(g, c.ink);
+        if crate::glass::on() {
+            // each group of buttons is a pane of glass over the picture
+            let dark = settings().dark;
+            if self.frosts.len() != self.groups.len() || self.frosts.iter().zip(&self.groups).any(|(f, g)| f.0 != *g || f.1 != dark) {
+                self.frosts = self.groups.iter().map(|g| (*g, dark, crop(&self.shot, *g).filter(|cut| cut.w == g.w() && cut.h == g.h()).map(|cut| crate::glass::frost(&cut)))).collect();
+            }
+            for (g, _, glass) in &self.frosts {
+                match glass {
+                    Some(glass) => self.back.draw_image(glass, g),
+                    None => self.back.fill(g, plate()),
+                }
+                self.back.frame(g, c.line, 1);
+            }
+        } else {
+            for g in &self.groups {
+                self.back.fill(g, c.ink);
+            }
         }
         for i in 0..self.items.len() {
             let item = self.items[i];
@@ -2230,7 +2255,7 @@ impl Overlay {
             let (fill, ink) = if on || down {
                 (c.accent, c.accent_ink)
             } else if primary {
-                (anim::blend(c.ink, c.accent, lit), anim::blend(c.bg, c.accent_ink, lit))
+                (anim::blend(c.ink, c.accent, lit), anim::blend(opposite(c.ink), c.accent_ink, lit))
             } else if off {
                 (c.panel, c.muted)
             } else {

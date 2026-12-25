@@ -1038,3 +1038,10 @@ pub fn app_main(args: &[String]) -> i32 {
     }
     0
 }
+
+/// The theme or the glass was switched in the menu: what is on screen now is drawn again in the new look.
+pub fn look_changed() {
+    if let Some(overlay) = capture().overlay.as_mut().filter(|o| !o.hwnd.is_invalid()) {
+        overlay.look_changed();
+    }
+}

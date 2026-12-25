@@ -44,7 +44,8 @@ pub const TEST_VERSIONS: i32 = 41;
 pub const CHECK_UPDATE: i32 = 42;
 pub const START_UP: i32 = 43;
 pub const QUIT: i32 = 44;
-const IDS: usize = 45;
+pub const GLASS: i32 = 45;
+const IDS: usize = 46;
 
 struct Tile {
     icon: Icon,
@@ -70,7 +71,7 @@ const HELP: f32 = 40.0;
 const DELAY: f32 = 48.0;
 const ROW: f32 = 46.0;
 const FOOTER: f32 = 42.0;
-const ROWS: i32 = 10;
+const ROWS: i32 = 11;
 const CLOSED: f32 = HEADER + 2.0 * TILE + VIDEO_ROW + HELP + DELAY;
 
 pub struct Widget {
@@ -98,6 +99,9 @@ pub struct Widget {
     motion: Motion,
     /// Leaving only until it is shown again, not for good.
     hiding: bool,
+    /// What is behind the menu, blurred, and which part of the screen that is: enough for it folded and unfolded.
+    glass: Option<Image>,
+    glass_area: Rect,
 }
 
 static WIDGET: Ui<Option<Box<Widget>>> = Ui::new(None);
@@ -124,6 +128,8 @@ impl Widget {
             unfold: Level::at(0.0),
             motion: Motion::default(),
             hiding: false,
+            glass: None,
+            glass_area: Rect::default(),
         }
     }
 
@@ -173,8 +179,7 @@ impl Widget {
         let c = colours();
         let at = self.flip(r);
         let down = active || (self.hot == id && self.pressed == id);
-        self.back.fill(&at, c.ink);
-        self.back.fill(&at.grow(-1), if down { c.accent } else { anim::blend(c.panel, c.raise, self.lit(id)) });
+        self.back.cell(&at, if down { c.accent } else { anim::blend(c.panel, c.raise, self.lit(id)) });
         self.back.draw(icon, &at, 16.0 * self.scale, if down { c.accent_ink } else { c.ink });
         self.ring(r, id);
         self.zones.push((at, id));
@@ -184,8 +189,7 @@ impl Widget {
         let c = colours();
         let at = self.flip(r);
         let down = active || (self.hot == id && self.pressed == id);
-        self.back.fill(&at, c.ink);
-        self.back.fill(&at.grow(-1), if down { c.accent } else { anim::blend(c.panel, c.raise, self.lit(id)) });
+        self.back.cell(&at, if down { c.accent } else { anim::blend(c.panel, c.raise, self.lit(id)) });
         self.back.write(text, &at.grow(-self.px(4.0)), (if face == Face::Mono { 12.0 } else { 12.5 }) * self.scale, if down { c.accent_ink } else { c.ink }, Align::Centre, face, false);
         self.ring(r, id);
         self.zones.push((at, id));
@@ -203,8 +207,7 @@ impl Widget {
         let c = colours();
         let track = bx(area.right - self.px(44.0), area.top + (area.h() - self.px(24.0)) / 2, self.px(44.0), self.px(24.0));
         let at = self.flip(track);
-        self.back.fill(&at, c.ink);
-        self.back.fill(&at.grow(-1), if on { c.accent } else { anim::blend(c.bg, c.raise, self.lit(id)) });
+        self.back.cell(&at, if on { c.accent } else { anim::blend(c.bg, c.raise, self.lit(id)) });
         let knob = self.px(16.0);
         let inset = (track.h() - knob) / 2;
         self.back.fill(&self.flip(bx(if on { track.right - inset - knob } else { track.left + inset }, track.top + inset, knob, knob)), if on { c.accent_ink } else { c.muted });
@@ -218,7 +221,7 @@ impl Widget {
         if id != NONE {
             let lit = self.lit(id);
             if lit > 0.0 {
-                self.back.fill(&bx(1, *y, row.w() - 2, row.h()), anim::blend(c.panel, c.raise, lit));
+                self.back.fill(&bx(1, *y, row.w() - 2, row.h()), anim::blend(c.clear, c.raise, lit));
             }
         }
         self.back.fill(&bx(self.px(14.0), *y, row.w() - self.px(28.0), 1), c.soft);
@@ -250,7 +253,14 @@ impl Widget {
         let scale = self.scale;
         let arabic = settings().arabic;
         self.back.begin(None);
-        self.back.fill(&bx(0, 0, size.w, size.h), c.panel);
+        if crate::glass::on() && self.glass.is_none() {
+            self.take_glass();
+        }
+        let origin = place_at_home(&self.home, self.shown(), &self.screen);
+        match self.glass.as_ref().filter(|_| crate::glass::on()) {
+            Some(glass) => self.back.draw_image(glass, &bx(self.glass_area.left - origin.left, self.glass_area.top - origin.top, glass.w, glass.h)),
+            None => self.back.ground(None, c.panel),
+        }
 
         // Header, on graph paper
         let header = self.px(HEADER);
@@ -272,7 +282,7 @@ impl Widget {
         self.button(bx(x, top, wide, side), if arabic { "EN" } else { "عربي" }, LANGUAGE, false, Face::Ui);
         x -= side + gap;
         self.icon_button(bx(x, top, side, side), if settings().dark { Icon::Sun } else { Icon::Moon }, THEME, false);
-        self.back.fill(&bx(0, header - 1, size.w, 1), c.ink);
+        self.back.fill(&bx(0, header - 1, size.w, 1), c.line);
 
         // Six tiles
         let tile_width = size.w / 3;
@@ -290,7 +300,7 @@ impl Widget {
             if lit {
                 self.back.fill(&at, c.accent);
             } else if over > 0.0 {
-                self.back.fill(&at, anim::blend(c.panel, c.raise, over));
+                self.back.fill(&at, anim::blend(c.clear, c.raise, over));
             }
             let icon = self.flip(bx(cell.left + self.px(10.0), y + (tile_height - self.px(28.0)) / 2, self.px(28.0), self.px(28.0)));
             self.back.fill(&icon, anim::blend(c.ink, c.accent, over));
@@ -298,9 +308,9 @@ impl Widget {
             self.back.draw(tile.icon, &icon, 16.0 * scale, anim::blend(tile.tint.line(), c.accent_ink, over));
             self.back.write(l(tile.name), &self.flip(rect(cell.left + self.px(44.0), y, cell.right - self.px(4.0), y + tile_height)), 12.0 * scale, if lit { c.accent_ink } else { c.ink }, start, Face::Ui, true);
             if column != 0 {
-                self.back.fill(&self.flip(bx(left, y, 1, tile_height)), c.ink);
+                self.back.fill(&self.flip(bx(left, y, 1, tile_height)), c.line);
             }
-            self.back.fill(&bx(0, y + tile_height - 1, size.w, 1), c.ink);
+            self.back.fill(&bx(0, y + tile_height - 1, size.w, 1), c.line);
             self.zones.push((at, id));
         }
 
@@ -315,7 +325,7 @@ impl Widget {
             if chosen {
                 self.back.fill(&rect(1, row.top, row.right - 1, row.bottom - 1), c.accent);
             } else if over > 0.0 {
-                self.back.fill(&rect(1, row.top, row.right - 1, row.bottom - 1), anim::blend(c.panel, c.raise, over));
+                self.back.fill(&rect(1, row.top, row.right - 1, row.bottom - 1), anim::blend(c.clear, c.raise, over));
             }
             self.zones.push((row, VIDEO));
             let icon = self.flip(bx(self.px(10.0), y + (video_height - self.px(28.0)) / 2, self.px(28.0), self.px(28.0)));
@@ -337,12 +347,12 @@ impl Widget {
                 self.button(cell, &names[i], LINES_FIRST + i as i32, using == LINES[i], Face::Ui);
                 if chosen && using == LINES[i] {
                     self.back.fill(&self.flip(cell), c.ink); // orange on orange would not show
-                    self.back.say(&names[i], &self.flip(cell).grow(-self.px(4.0)), 12.5 * scale, c.bg, Align::Centre);
+                    self.back.say(&names[i], &self.flip(cell).grow(-self.px(4.0)), 12.5 * scale, if luminance(c.ink) > 0.5 { 0xFF070707 } else { 0xFFF2F2EE }, Align::Centre);
                 }
                 left += widths[i] - 1;
             }
             y += video_height;
-            self.back.fill(&bx(0, y - 1, size.w, 1), c.ink);
+            self.back.fill(&bx(0, y - 1, size.w, 1), c.line);
         }
 
         // One plain sentence about the button under the pointer, or about what the capture screen is doing now
@@ -370,7 +380,7 @@ impl Widget {
             self.back.fill(&bx(1, y, size.w - 2, help_height - 1), c.bg);
             self.back.write(l(help), &rect(self.px(14.0), y, size.w - self.px(14.0), y + help_height - 1), 11.5 * scale, c.ink, start, Face::Ui, true);
             y += help_height;
-            self.back.fill(&bx(0, y - 1, size.w, 1), c.ink);
+            self.back.fill(&bx(0, y - 1, size.w, 1), c.line);
         }
 
         // Delay
@@ -388,7 +398,7 @@ impl Widget {
         y += delay_height;
 
         if size.h > self.px(CLOSED) {
-            self.back.fill(&bx(0, y - 1, size.w, 1), c.ink);
+            self.back.fill(&bx(0, y - 1, size.w, 1), c.line);
             let s = settings().clone();
             let trouble = |value: u32| app::hotkey_failed(value).then(|| l(S::KeyTaken));
             let a = self.row(&mut y, S::Replace, Some(l(S::ReplaceNote)), REPLACE, 0);
@@ -430,14 +440,16 @@ impl Widget {
             self.toggle(a, s.test_versions, TEST_VERSIONS);
             let a = self.row(&mut y, S::StartWithWindows, None, START_UP, 0);
             self.toggle(a, starts_with_windows(), START_UP);
+            let a = self.row(&mut y, S::Glass, Some(l(S::GlassNote)), GLASS, 0);
+            self.toggle(a, s.glass, GLASS);
             // Quit
             let quit = bx(0, y, size.w, size.h - y);
             let over = self.lit(QUIT).max(if self.focus == QUIT { 1.0 } else { 0.0 });
-            self.back.fill(&quit, anim::blend(c.ink, c.accent, over));
-            self.back.say(l(S::Quit), &quit, 13.0 * scale, anim::blend(c.bg, c.accent_ink, over), Align::Centre);
+            self.back.fill(&quit, anim::blend(c.strong, c.accent, over));
+            self.back.say(l(S::Quit), &quit, 13.0 * scale, anim::blend(c.on_strong, c.accent_ink, over), Align::Centre);
             self.zones.push((quit, QUIT));
         }
-        self.back.frame(&bx(0, 0, size.w, size.h), c.ink, 1);
+        self.back.frame(&bx(0, 0, size.w, size.h), c.line, 1);
         self.back.end();
     }
 
@@ -475,15 +487,35 @@ impl Widget {
         let screen = self.screen;
         self.fit_to(&screen);
         let r = place_at_home(&self.home, self.shown(), &self.screen);
+        if self.glass.is_none() || self.glass_room() != self.glass_area {
+            self.take_glass();
+        }
         self.render();
         self.motion.home = r;
         if !self.hwnd.is_invalid() {
             unsafe { _ = SetWindowPos(self.hwnd, None, r.left, r.top, r.w(), r.h(), SWP_NOZORDER | SWP_NOACTIVATE) };
         } else {
             open_window(self as *mut Widget, WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED, WS_POPUP, r, "Snipt");
-            hide_from_captures(self.hwnd);
+            round_window(self.hwnd, crate::glass::on());
+            if !hide_from_captures(self.hwnd) && !testing() {
+                crate::glass::refused(); // the menu would see itself
+                self.render();
+            }
         }
         dirty(self.hwnd, None);
+    }
+
+    /// The part of the screen the menu can cover from where it is: folded, unfolded and everything between.
+    fn glass_room(&self) -> Rect {
+        let closed = Size { w: self.px(WIDTH), h: self.px(CLOSED) };
+        let open = Size { w: self.px(WIDTH), h: self.px(CLOSED + ROWS as f32 * ROW + FOOTER) };
+        place_at_home(&self.home, closed, &self.screen).join(&place_at_home(&self.home, open, &self.screen))
+    }
+
+    /// Looks at what is behind the menu now. Its own window is never in that picture.
+    pub fn take_glass(&mut self) {
+        self.glass_area = self.glass_room();
+        self.glass = if crate::glass::on() { crate::glass::behind(self.glass_area) } else { None };
     }
 
     fn slide(&self) -> (i32, i32) {
@@ -491,6 +523,7 @@ impl Widget {
     }
 
     pub fn show(&mut self) {
+        self.glass = None; // looked at afresh every time it comes
         self.place();
         self.motion.arrive(self.hwnd, self.motion.home, self.slide());
         cloak(self.hwnd);
@@ -609,6 +642,7 @@ impl Widget {
                 return app::run(if app::update_is_ready() { Command::Restart } else { Command::CheckUpdate }, 0);
             }
             START_UP => set_starts_with_windows(!starts_with_windows()),
+            GLASS => s.glass = !s.glass,
             QUIT => {
                 app::cancel_capture();
                 return app::run(Command::Quit, 0);
@@ -616,6 +650,10 @@ impl Widget {
             _ => return,
         }
         settings().save();
+        if id == THEME || id == GLASS {
+            self.take_glass(); // another tint, or none
+            app::look_changed();
+        }
         self.refresh();
     }
 
@@ -666,7 +704,7 @@ impl Window for Widget {
                 let shown = self.shown();
                 if shown.h < self.back.h {
                     // still unfolding: the frame closes at the bottom of what is there so far
-                    let ink = colours().ink;
+                    let ink = if crate::glass::on() { 0xFF808080 } else { colours().ink };
                     let brush = CreateSolidBrush(COLORREF((ink >> 16 & 255) | (ink & 0xFF00) | (ink & 255) << 16));
                     FillRect(dc, &bx(0, shown.h - 1, shown.w, 1).win(), brush);
                     _ = DeleteObject(brush.into());
@@ -694,8 +732,8 @@ impl Window for Widget {
                     busy = true;
                     let r = place_at_home(&self.home, self.shown(), &self.screen);
                     self.motion.home = r;
-                    if self.unfold.resting() {
-                        self.render(); // folded away: the small picture again
+                    if self.unfold.resting() || crate::glass::on() {
+                        self.render(); // folded away: the small picture again. On glass every step: the ground stays where the screen is
                     }
                     unsafe { _ = SetWindowPos(hwnd, None, r.left, r.top, r.w(), r.h(), SWP_NOZORDER | SWP_NOACTIVATE) };
                     dirty(hwnd, None);

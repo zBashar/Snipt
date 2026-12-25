@@ -57,6 +57,14 @@ jobs:
         with:
           name: shots
           path: build/shots
+      # A few of them in the log too, to look at from where artifacts cannot be opened.
+      - if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/test'
+        shell: pwsh
+        run: |
+          foreach ($n in (Get-Content tests\look.txt)) {
+            if (Test-Path "build\shots\$n.png") { "SHOT $n " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("build\shots\$n.png")) }
+          }
+          exit 0
   # The installer: the same snipt.exe with a small program in front of it, tried on a real Windows desktop.
   setup:
     needs: build
