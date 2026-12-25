@@ -1,4 +1,4 @@
-# Snipt - a screenshot and screen video tool for Windows
+# Snipt
 
 <img src="docs/banner.png" alt="Snipt: screenshots and screen video for Windows, in one small file">
 
