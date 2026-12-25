@@ -46,6 +46,8 @@ pub const START_UP: i32 = 43;
 pub const QUIT: i32 = 44;
 pub const GLASS: i32 = 45;
 const IDS: usize = 46;
+/// The timer that looks behind the menu again.
+const GLASS_TIMER: usize = 7;
 
 struct Tile {
     icon: Icon,
@@ -95,6 +97,8 @@ pub struct Widget {
     pub zones: Vec<(Rect, i32)>,
     /// How lit each button is, and how far the settings have unfolded.
     glow: [Level; IDS],
+    /// How far each switch has slid to "on", and how chosen each button is. Below zero: not drawn yet, so it starts where it belongs.
+    slid: [Level; IDS],
     unfold: Level,
     motion: Motion,
     /// Leaving only until it is shown again, not for good.
@@ -102,6 +106,10 @@ pub struct Widget {
     /// What is behind the menu, blurred, and which part of the screen that is: enough for it folded and unfolded.
     glass: Option<Image>,
     glass_area: Rect,
+    /// Tells whether the screen behind has changed since.
+    glass_mark: u64,
+    /// Being carried by its header right now.
+    dragged: bool,
 }
 
 static WIDGET: Ui<Option<Box<Widget>>> = Ui::new(None);
@@ -125,11 +133,14 @@ impl Widget {
             recording: NONE,
             zones: Vec::new(),
             glow: [Level::at(0.0); IDS],
+            slid: [Level::at(-1.0); IDS],
             unfold: Level::at(0.0),
             motion: Motion::default(),
             hiding: false,
             glass: None,
             glass_area: Rect::default(),
+            glass_mark: 0,
+            dragged: false,
         }
     }
 
@@ -175,12 +186,26 @@ impl Widget {
         }
     }
 
+    /// 0 to 1: how far the switch or button `id` has come towards being on. It moves there over a few frames.
+    fn towards(&mut self, id: i32, on: bool) -> f32 {
+        let goal = if on { 1.0 } else { 0.0 };
+        let Some(level) = self.slid.get_mut(id as usize) else { return goal };
+        if level.now < 0.0 {
+            level.jump(goal);
+        } else if level.goal != goal {
+            level.set(goal);
+        }
+        level.now
+    }
+
     fn icon_button(&mut self, r: Rect, icon: Icon, id: i32, active: bool) {
         let c = colours();
         let at = self.flip(r);
-        let down = active || (self.hot == id && self.pressed == id);
-        self.back.cell(&at, if down { c.accent } else { anim::blend(c.panel, c.raise, self.lit(id)) });
-        self.back.draw(icon, &at, 16.0 * self.scale, if down { c.accent_ink } else { c.ink });
+        let held = self.hot == id && self.pressed == id;
+        let on = self.towards(id, active).max(if held { 1.0 } else { 0.0 });
+        self.back.cell(&at, anim::blend(anim::blend(c.panel, c.raise, self.lit(id)), c.accent, on));
+        // held down, it gives a little under the finger
+        self.back.draw(icon, &at.shift(0, if held { self.px(1.0) } else { 0 }), 16.0 * self.scale, anim::blend(c.ink, c.accent_ink, on));
         self.ring(r, id);
         self.zones.push((at, id));
     }
@@ -188,9 +213,10 @@ impl Widget {
     fn button(&mut self, r: Rect, text: &str, id: i32, active: bool, face: Face) {
         let c = colours();
         let at = self.flip(r);
-        let down = active || (self.hot == id && self.pressed == id);
-        self.back.cell(&at, if down { c.accent } else { anim::blend(c.panel, c.raise, self.lit(id)) });
-        self.back.write(text, &at.grow(-self.px(4.0)), (if face == Face::Mono { 12.0 } else { 12.5 }) * self.scale, if down { c.accent_ink } else { c.ink }, Align::Centre, face, false);
+        let held = self.hot == id && self.pressed == id;
+        let on = self.towards(id, active).max(if held { 1.0 } else { 0.0 });
+        self.back.cell(&at, anim::blend(anim::blend(c.panel, c.raise, self.lit(id)), c.accent, on));
+        self.back.write(text, &at.grow(-self.px(4.0)).shift(0, if held { self.px(1.0) } else { 0 }), (if face == Face::Mono { 12.0 } else { 12.5 }) * self.scale, anim::blend(c.ink, c.accent_ink, on), Align::Centre, face, false);
         self.ring(r, id);
         self.zones.push((at, id));
     }
@@ -207,10 +233,14 @@ impl Widget {
         let c = colours();
         let track = bx(area.right - self.px(44.0), area.top + (area.h() - self.px(24.0)) / 2, self.px(44.0), self.px(24.0));
         let at = self.flip(track);
-        self.back.cell(&at, if on { c.accent } else { anim::blend(c.bg, c.raise, self.lit(id)) });
+        // The block slides across, a little wider on the way, and the colour comes with it
+        let t = self.towards(id, on);
+        self.back.cell(&at, anim::blend(anim::blend(c.bg, c.raise, self.lit(id)), c.accent, t));
         let knob = self.px(16.0);
         let inset = (track.h() - knob) / 2;
-        self.back.fill(&self.flip(bx(if on { track.right - inset - knob } else { track.left + inset }, track.top + inset, knob, knob)), if on { c.accent_ink } else { c.muted });
+        let stretch = (self.px(5.0) as f32 * (1.0 - (2.0 * t - 1.0).abs())).round() as i32;
+        let left = anim::mix((track.left + inset) as f32, (track.right - inset - knob) as f32, t).round() as i32 - stretch / 2;
+        self.back.fill(&self.flip(bx(left, track.top + inset, knob + stretch, knob)), anim::blend(c.muted, c.accent_ink, t));
         self.ring(track, id);
     }
 
@@ -452,6 +482,9 @@ impl Widget {
         }
         self.back.frame(&bx(0, 0, size.w, size.h), c.line, 1);
         self.back.end();
+        if !self.hwnd.is_invalid() && self.slid.iter().any(|l| !l.resting()) {
+            anim::want_frames(self.hwnd);
+        }
     }
 
     // ---------------------------------------------------------------- behaviour
@@ -513,10 +546,20 @@ impl Widget {
         place_at_home(&self.home, closed, &self.screen).join(&place_at_home(&self.home, open, &self.screen))
     }
 
-    /// Looks at what is behind the menu now. Its own window is never in that picture.
-    pub fn take_glass(&mut self) {
-        self.glass_area = self.glass_room();
-        self.glass = if crate::glass::on() { crate::glass::behind(self.glass_area) } else { None };
+    /// Looks at what is behind the menu now. Its own window is never in that picture. True when the glass changed.
+    pub fn take_glass(&mut self) -> bool {
+        let area = self.glass_room();
+        if !crate::glass::on() {
+            self.glass_area = area;
+            return self.glass.take().is_some();
+        }
+        let Some(seen) = crate::glass::seen(area) else { return false };
+        let mark = crate::glass::mark(&seen);
+        if self.glass.is_some() && area == self.glass_area && mark == self.glass_mark {
+            return false; // the same as before: nothing to make again
+        }
+        (self.glass, self.glass_area, self.glass_mark) = (Some(crate::glass::frost(&seen)), area, mark);
+        true
     }
 
     fn slide(&self) -> (i32, i32) {
@@ -535,6 +578,7 @@ impl Widget {
         uncloak(self.hwnd);
         if !self.beside {
             app::take_foreground(self.hwnd);
+            timer(self.hwnd, GLASS_TIMER, 200); // what is behind may move; beside the capture screen it stands still
         }
     }
 
@@ -714,6 +758,12 @@ impl Window for Widget {
                 return LRESULT(0);
             },
             WM_ERASEBKGND => return LRESULT(1),
+            WM_TIMER if w.0 == GLASS_TIMER => {
+                if crate::glass::on() && unsafe { IsWindowVisible(hwnd) }.as_bool() && self.take_glass() {
+                    self.refresh();
+                }
+                return LRESULT(0);
+            }
             WM_FRAME => {
                 anim::frame_taken(hwnd);
                 let step = self.motion.step(hwnd);
@@ -742,6 +792,9 @@ impl Window for Widget {
                 let mut lit = false;
                 for glow in &mut self.glow {
                     lit |= glow.step(22.0);
+                }
+                for slid in &mut self.slid {
+                    lit |= slid.step(20.0);
                 }
                 if lit {
                     self.refresh();
@@ -792,7 +845,22 @@ impl Window for Widget {
                 }
                 return LRESULT(0);
             }
+            WM_MOVE if self.dragged => {
+                // carried about: the glass shows what it is over now
+                let r = window_rect(hwnd);
+                self.screen = screen_at(&screens(), point((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+                self.home = home_of(&r, &self.screen);
+                if crate::glass::on() && self.take_glass() {
+                    self.refresh();
+                }
+                return LRESULT(0);
+            }
+            WM_ENTERSIZEMOVE => {
+                self.dragged = true;
+                return LRESULT(0);
+            }
             WM_EXITSIZEMOVE => {
+                self.dragged = false;
                 // it stays where it was dropped, until it is closed
                 let r = window_rect(hwnd);
                 self.screen = screen_at(&screens(), point((r.left + r.right) / 2, (r.top + r.bottom) / 2));

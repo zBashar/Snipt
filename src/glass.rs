@@ -28,15 +28,29 @@ pub fn on() -> bool {
 /// detail to lose.
 const SHRINK: i32 = 4;
 
-/// The ground for a window that covers `area` of the screen: what is behind it, blurred and tinted.
-pub fn behind(area: Rect) -> Option<Image> {
+/// What is on the screen in `area` right now, without Snipt's own windows.
+pub fn seen(area: Rect) -> Option<ImageRef> {
     if area.empty() {
         return None;
     }
     if PRETEND_SCREEN.load(Relaxed) || testing() {
-        return Some(frost(&pretend(area)));
+        return Some(ImageRef::new(pretend(area)));
     }
-    grab_screen(area).map(|seen| frost(&seen))
+    grab_screen(area)
+}
+
+/// A number that changes when the picture does: enough to tell whether the glass has to be made again.
+pub fn mark(seen: &Image) -> u64 {
+    let mut sum = 0xcbf29ce484222325u64 ^ settings().dark as u64;
+    for p in seen.px.iter().step_by(7) {
+        sum = (sum ^ *p as u64).wrapping_mul(0x100000001b3);
+    }
+    sum
+}
+
+/// The ground for a window that covers `area` of the screen: what is behind it, blurred and tinted.
+pub fn behind(area: Rect) -> Option<Image> {
+    seen(area).map(|seen| frost(&seen))
 }
 
 /// A desktop for the tests, which have no screen to look at: soft patches of colour, the same every time.
