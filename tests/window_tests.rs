@@ -153,7 +153,7 @@ pub fn swap_test() {
     gear(&screen); // unfold the settings
     let r = widget_rect();
     check!(r.h() > pt(600.0, &screen) && overlay_is_open());
-    let row = r.h() - pt(42.0, &screen) - pt(46.0, &screen) * 7 - pt(23.0, &screen); // Menu shortcut, counted up from the bottom
+    let row = r.h() - pt(42.0, &screen) - pt(46.0, &screen) * 8 - pt(23.0, &screen); // Menu shortcut, counted up from the bottom
     click(menu(), pt(300.0, &screen), row);
     send(menu(), WM_KEYDOWN, 0x1B, 0); // never mind
     check!(overlay_is_open() && widget_is_open() && on_top());

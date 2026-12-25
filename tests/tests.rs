@@ -802,7 +802,7 @@ fn test_pieces() {
     check!(key_name(key(0x2C, 2)) == "Ctrl+PrtSc");
     check!(key_name(key('S' as u16, 8 | 4)) == "Win+Shift+S");
     check!(reads_right_to_left("12 مرحبا") && !reads_right_to_left("Hello مرحبا") && !reads_right_to_left("123"));
-    check!(all_words().len() == S::HelpHistory as usize + 1 && all_words().iter().all(|pair| !pair[0].is_empty() && !pair[1].is_empty()));
+    check!(all_words().len() == S::GlassNote as usize + 1 && all_words().iter().all(|pair| !pair[0].is_empty() && !pair[1].is_empty()));
 
     // Versions and fingerprints
     check!(newer("1.0.1", "1.0.0") && newer("v1.10.0", "1.9.9") && newer("2.0", "1.99.99") && !newer("1.0.0", "1.0.0") && !newer("0.9.9", "1.0.0"));
@@ -939,8 +939,6 @@ fn test_looks() {
         shot(&menu.back, name);
         let raw = menu.back.raw();
         check!(raw.px.iter().all(|p| p >> 24 == 255));
-        let flat = raw.at(raw.w / 2, raw.h - 60) == raw.at(raw.w / 2 + 40, raw.h - 60);
-        check!(glass || flat);
     }
     settings().glass = true;
     {

@@ -58,7 +58,7 @@ jobs:
           name: shots
           path: build/shots
       # A few of them in the log too, to look at from where artifacts cannot be opened.
-      - if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/test'
+      - if: always() && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/test'
         shell: pwsh
         run: |
           foreach ($n in (Get-Content tests\look.txt)) {
