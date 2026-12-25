@@ -255,4 +255,4 @@ The tests do not touch your clipboard, mouse or settings. They also render every
 
 ## Donate
 
-Snipt is free and open source. If it helps you, you can [support it on GitHub Sponsors](https://github.com/sponsors/zBashar).
+Snipt is free. If it helps you, you can [support it on GitHub Sponsors](https://github.com/sponsors/zBashar).
