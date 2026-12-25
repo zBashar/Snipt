@@ -1,5 +1,6 @@
 #include "widget.h"
 #include "video.h"
+#include "version.h"
 #include <shobjidl.h>
 
 static std::unique_ptr<Widget> widget;
@@ -17,7 +18,7 @@ static const struct { Icon icon; S name; const Tint* tint; Command command; S he
 };
 
 const float kWidth = 360, kHeader = 52, kTile = 50, kVideo = 50, kHelp = 40, kDelay = 48, kRow = 46, kFooter = 42;
-const int kRows = 10;
+const int kRows = 11;
 
 SIZE Widget::Size() const
 {
@@ -246,6 +247,8 @@ void Widget::Render()
         }, AutoUpdate, Px(52) + actWidth);
         Row(y, S::TestVersions, L(S::TestVersionsNote), [&](RECT a) { Toggle(a, settings.testVersions, TestVersions); }, TestVersions);
         Row(y, S::StartWithWindows, nullptr, [&](RECT a) { Toggle(a, StartsWithWindows(), StartUp); }, StartUp);
+        const int donate = Measure(L(S::Donate), 12.5f * scale).cx + Px(24);
+        Row(y, S::Support, L(S::SupportNote), [&](RECT a) { Button(Box(a.right - donate, a.top, donate, H(a)), L(S::Donate), Donate); }, None, donate);
         // Quit
         RECT quit = Box(0, y, size.cx, size.cy - y);
         bool over = hot == Quit || focus == Quit;
@@ -407,6 +410,7 @@ void Widget::Choose(int id)
         return;
     case CheckUpdate: if (UpdateIsReady()) CancelCapture(); Run(UpdateIsReady() ? Command::Restart : Command::CheckUpdate); return;
     case StartUp: SetStartsWithWindows(!StartsWithWindows()); break;
+    case Donate: CancelCapture(); CloseWidget(); OpenLink(SNIPT_DONATE); return; // out of the way of the browser
     case Quit: CancelCapture(); Run(Command::Quit); return;
     default: return;
     }
