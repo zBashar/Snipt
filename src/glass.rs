@@ -7,7 +7,7 @@
 //! Only ever a ground for buttons and words: never part of what is captured.
 
 use crate::base::*;
-use crate::capture::{grab_screen, PRETEND_SCREEN};
+use crate::capture::{PRETEND_SCREEN, grab_plain};
 use crate::settings::settings;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
@@ -36,7 +36,7 @@ pub fn seen(area: Rect) -> Option<ImageRef> {
     if PRETEND_SCREEN.load(Relaxed) || testing() {
         return Some(ImageRef::new(pretend(area)));
     }
-    grab_screen(area)
+    grab_plain(area).map(ImageRef::new)
 }
 
 /// A number that changes when the picture does: enough to tell whether the glass has to be made again.
@@ -140,7 +140,7 @@ pub fn frost(seen: &Image) -> Image {
     let small = turned(&side, sh, sw);
     // the tint: enough of it that words on top read well whatever is behind
     let dark = settings().dark;
-    let (tint, strength): ([u32; 3], u32) = if dark { ([14, 14, 16], 172) } else { ([240, 240, 236], 190) };
+    let (tint, strength): ([u32; 3], u32) = if dark { ([14, 14, 16], 212) } else { ([240, 240, 236], 206) };
     let tinted: Vec<[u32; 3]> = small
         .iter()
         .map(|p| {

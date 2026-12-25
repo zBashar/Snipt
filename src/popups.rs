@@ -80,7 +80,7 @@ pub struct Toast {
     glow: [Level; 9],
     motion: Motion,
     /// What is behind it, blurred.
-    glass: Option<Image>,
+    pub(crate) glass: Option<Image>,
 }
 
 static TOAST: Ui<Option<Box<Toast>>> = Ui::new(None);
@@ -439,7 +439,7 @@ pub fn show_toast(note: Note) {
     *TOAST.get() = Some(toast);
     let toast = unsafe { &mut *this };
     open_window(this, WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, WS_POPUP, place, "Snipt note");
-    unsafe { _ = SetWindowDisplayAffinity(toast.hwnd, WDA_EXCLUDEFROMCAPTURE) }; // so it never shows up in the next capture
+    crate::widget::hide_from_captures(toast.hwnd); // so it never shows up in the next capture
     round_window(toast.hwnd, crate::glass::on());
     toast.glass = if crate::glass::on() { crate::glass::behind(place) } else { None };
     toast.render();

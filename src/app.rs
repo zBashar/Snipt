@@ -125,9 +125,15 @@ pub fn suspend_hotkeys() {
         let keys = KEYS.get();
         if let Some(thread) = keys.hook_thread.take() {
             use std::os::windows::io::AsRawHandle;
-            _ = PostThreadMessageW(keys.hook_thread_id, WM_QUIT, WPARAM(0), LPARAM(0));
-            // a second at most: a thread that does not answer must not hold up the whole program
-            WaitForSingleObject(HANDLE(thread.as_raw_handle() as _), 1000);
+            // Asked again until it has heard: one that is only just starting cannot be told yet. A second at most, so
+            // a thread that does not answer never holds up the whole program.
+            let handle = HANDLE(thread.as_raw_handle() as _);
+            for _ in 0..20 {
+                _ = PostThreadMessageW(keys.hook_thread_id, WM_QUIT, WPARAM(0), LPARAM(0));
+                if WaitForSingleObject(handle, 50) == WAIT_OBJECT_0 {
+                    break;
+                }
+            }
         }
     }
 }
@@ -161,7 +167,7 @@ pub fn apply_hotkeys() {
             if !hook.is_invalid() {
                 _ = UnhookWindowsHookEx(hook);
             }
-            HOOK.store(0, Relaxed);
+            _ = HOOK.compare_exchange(hook.0 as isize, 0, Relaxed, Relaxed); // only its own: a newer hook may be in place by now
         });
         if let Ok(thread) = thread {
             use std::os::windows::io::AsRawHandle;
@@ -1047,5 +1053,18 @@ pub fn app_main(args: &[String]) -> i32 {
 pub fn look_changed() {
     if let Some(overlay) = capture().overlay.as_mut().filter(|o| !o.hwnd.is_invalid()) {
         overlay.look_changed();
+    }
+    // a note or the list of recent snips that is up takes the new look too
+    if let Some(t) = crate::popups::toast().filter(|t| !t.hwnd.is_invalid()) {
+        t.glass = None;
+        round_window(t.hwnd, crate::glass::on());
+        t.render();
+        dirty(t.hwnd, None);
+    }
+    if let Some(h) = crate::history::history().filter(|h| !h.hwnd.is_invalid()) {
+        h.glass = None;
+        round_window(h.hwnd, crate::glass::on());
+        h.render();
+        dirty(h.hwnd, None);
     }
 }

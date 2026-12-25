@@ -110,6 +110,8 @@ pub struct Widget {
     glass_mark: u64,
     /// Being carried by its header right now.
     dragged: bool,
+    /// When the glass was last looked at while being carried.
+    glass_at: f64,
 }
 
 static WIDGET: Ui<Option<Box<Widget>>> = Ui::new(None);
@@ -141,6 +143,7 @@ impl Widget {
             glass_area: Rect::default(),
             glass_mark: 0,
             dragged: false,
+            glass_at: 0.0,
         }
     }
 
@@ -531,9 +534,8 @@ impl Widget {
         } else {
             open_window(self as *mut Widget, WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED, WS_POPUP, r, "Snipt");
             round_window(self.hwnd, crate::glass::on());
-            if !hide_from_captures(self.hwnd) && !testing() {
-                crate::glass::refused(); // the menu would see itself
-                self.render();
+            if !hide_from_captures(self.hwnd) {
+                self.render(); // no glass then: the menu would see itself
             }
         }
         dirty(self.hwnd, None);
@@ -697,6 +699,7 @@ impl Widget {
         settings().save();
         if id == THEME || id == GLASS {
             self.take_glass(); // another tint, or none
+            round_window(self.hwnd, crate::glass::on());
             app::look_changed();
         }
         self.refresh();
@@ -850,8 +853,13 @@ impl Window for Widget {
                 let r = window_rect(hwnd);
                 self.screen = screen_at(&screens(), point((r.left + r.right) / 2, (r.top + r.bottom) / 2));
                 self.home = home_of(&r, &self.screen);
-                if crate::glass::on() && self.take_glass() {
-                    self.refresh();
+                let t = anim::now();
+                if crate::glass::on() && t - self.glass_at >= 0.04 {
+                    // not for every step of the mouse: twenty-five times a second is plenty
+                    self.glass_at = t;
+                    if self.take_glass() {
+                        self.refresh();
+                    }
                 }
                 return LRESULT(0);
             }
@@ -1005,7 +1013,11 @@ pub fn home_of(r: &Rect, screen: &Screen) -> Home {
 }
 
 pub fn hide_from_captures(hwnd: HWND) -> bool {
-    unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE).is_ok() }
+    let hidden = unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE).is_ok() };
+    if !hidden && !testing() {
+        crate::glass::refused(); // a window would see itself in its own glass
+    }
+    hidden
 }
 
 pub fn own_window(hwnd: HWND) -> bool {

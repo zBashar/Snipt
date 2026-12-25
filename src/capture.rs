@@ -85,12 +85,19 @@ pub fn virtual_bounds(screens: &[Screen]) -> Rect {
 pub static PRETEND_SCREEN: AtomicBool = AtomicBool::new(false);
 
 pub fn grab_screen(area: Rect) -> Option<ImageRef> {
+    if PRETEND_SCREEN.load(Ordering::Relaxed) {
+        return (area.w() > 0 && area.h() > 0).then(|| ImageRef::new(Image::filled(area.w(), area.h(), 0xFF808080)));
+    }
+    let mut image = grab_plain(area)?;
+    crate::hdr::redo_hdr_screens(&mut image, area); // this way of reading burns the bright parts of a screen with HDR on
+    Some(ImageRef::new(image))
+}
+
+/// The quick way only, burnt whites on an HDR screen and all: enough for what is only seen blurred.
+pub fn grab_plain(area: Rect) -> Option<Image> {
     let (w, h) = (area.w(), area.h());
     if w <= 0 || h <= 0 {
         return None;
-    }
-    if PRETEND_SCREEN.load(Ordering::Relaxed) {
-        return Some(ImageRef::new(Image::filled(w, h, 0xFF808080)));
     }
     let mut image = None;
     unsafe {
@@ -116,9 +123,7 @@ pub fn grab_screen(area: Rect) -> Option<ImageRef> {
         _ = DeleteDC(memory);
         ReleaseDC(None, screen);
     }
-    let mut image = image?;
-    crate::hdr::redo_hdr_screens(&mut image, area); // this way of reading burns the bright parts of a screen with HDR on
-    Some(ImageRef::new(image))
+    image
 }
 
 fn is_windows_11() -> bool {

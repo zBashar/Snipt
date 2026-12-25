@@ -332,7 +332,7 @@ impl Surface {
 
     /// The ground of a whole window: the glass, or the flat colour where there is none.
     pub fn ground(&self, glass: Option<&Image>, flat: Argb) {
-        match glass {
+        match glass.filter(|_| crate::glass::on()) {
             Some(glass) if glass.w >= self.w && glass.h >= self.h => self.draw_image(glass, &bx(0, 0, glass.w, glass.h)),
             // without the picture the see-through colours need something under them all the same
             _ if crate::glass::on() => self.fill(&bx(0, 0, self.w, self.h), if settings().dark { 0xFF1B1B1D } else { 0xFFE4E4DF }),
@@ -638,13 +638,13 @@ pub const PAPER: Argb = 0xFFE6E6E1;
 /// For drawing, the same in both themes.
 pub const ORANGE_INK: Argb = 0xFFD97757;
 
-pub fn colours() -> &'static Palette {
+fn palette(glass: bool, dark: bool) -> &'static Palette {
     static LIGHT: Palette = Palette { bg: 0xFFD8D8D3, panel: 0xFFE6E6E1, raise: 0xFFCBCBC5, soft: 0xFFCBCBC6, ink: 0xFF0D0D0D, muted: 0xFF55554F, accent: 0xFFD97757, accent_ink: 0xFF0D0D0D, line: 0xFF0D0D0D, clear: 0xFFE6E6E1, strong: 0xFF0D0D0D, on_strong: 0xFFD8D8D3 };
     static DARK: Palette = Palette { bg: 0xFF070707, panel: 0xFF141414, raise: 0xFF242424, soft: 0xFF1D1D1B, ink: 0xFFE8E8E2, muted: 0xFF9A9A93, accent: 0xFF6EE81C, accent_ink: 0xFF070707, line: 0xFFE8E8E2, clear: 0xFF141414, strong: 0xFFE8E8E2, on_strong: 0xFF070707 };
     // On glass the same names are mostly see-through: they are laid over the blurred picture, never over each other's flat colour.
-    static LIGHT_GLASS: Palette = Palette { bg: 0x16000000, panel: 0x66FFFFFF, raise: 0xB3FFFFFF, soft: 0x14000000, ink: 0xFF0D0D0D, muted: 0xFF4A4A45, accent: 0xFFD97757, accent_ink: 0xFF0D0D0D, line: 0x30000000, clear: 0x00FFFFFF, strong: 0xD90D0D0D, on_strong: 0xFFF2F2EE };
-    static DARK_GLASS: Palette = Palette { bg: 0x40000000, panel: 0x17FFFFFF, raise: 0x36FFFFFF, soft: 0x12FFFFFF, ink: 0xFFF2F2EE, muted: 0xFFB4B4AE, accent: 0xFF6EE81C, accent_ink: 0xFF070707, line: 0x2BFFFFFF, clear: 0x00FFFFFF, strong: 0x29FFFFFF, on_strong: 0xFFF2F2EE };
-    match (crate::glass::on(), settings().dark) {
+    static LIGHT_GLASS: Palette = Palette { bg: 0x16000000, panel: 0x66FFFFFF, raise: 0xB3FFFFFF, soft: 0x14000000, ink: 0xFF0D0D0D, muted: 0xFF454540, accent: 0xFFD97757, accent_ink: 0xFF0D0D0D, line: 0x30000000, clear: 0x00FFFFFF, strong: 0xD90D0D0D, on_strong: 0xFFF2F2EE };
+    static DARK_GLASS: Palette = Palette { bg: 0x40000000, panel: 0x17FFFFFF, raise: 0x2AFFFFFF, soft: 0x12FFFFFF, ink: 0xFFF2F2EE, muted: 0xFFC4C4BE, accent: 0xFF6EE81C, accent_ink: 0xFF070707, line: 0x2BFFFFFF, clear: 0x00FFFFFF, strong: 0x29FFFFFF, on_strong: 0xFFF2F2EE };
+    match (glass, dark) {
         (false, false) => &LIGHT,
         (false, true) => &DARK,
         (true, false) => &LIGHT_GLASS,
@@ -652,18 +652,13 @@ pub fn colours() -> &'static Palette {
     }
 }
 
+pub fn colours() -> &'static Palette {
+    palette(crate::glass::on(), settings().dark)
+}
+
 /// The colours without glass, for what must not be seen through: the bar that sits on a screen being filmed.
 pub fn solid_colours() -> &'static Palette {
-    let glass = crate::glass::on();
-    if !glass {
-        return colours();
-    }
-    let s = settings();
-    let was = s.glass;
-    s.glass = false;
-    let c = colours();
-    s.glass = was;
-    c
+    palette(false, settings().dark)
 }
 
 /// A flat colour to write on, where glass would be too little: the theme's panel.

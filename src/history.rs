@@ -83,7 +83,7 @@ pub struct History {
     scroll: Level,
     motion: Motion,
     /// What is behind the window, blurred.
-    glass: Option<Image>,
+    pub(crate) glass: Option<Image>,
 }
 
 static HISTORY: Ui<Option<Box<History>>> = Ui::new(None);
@@ -200,7 +200,7 @@ impl History {
         let scale = self.scale;
         let start = if settings().arabic { Align::Right } else { Align::Left };
         self.back.begin(None);
-        if crate::glass::on() && self.glass.is_none() {
+        if crate::glass::on() && self.glass.as_ref().is_none_or(|g| g.w < size.w || g.h < size.h) {
             self.glass = crate::glass::behind(if self.hwnd.is_invalid() { bx(0, 0, size.w, size.h) } else { window_rect(self.hwnd) });
         }
         self.back.ground(self.glass.as_ref(), c.panel);
@@ -251,8 +251,9 @@ impl History {
                 for (icon, name, what) in all {
                     let r = self.flip(bx(ax, y + thumb - self.px(30.0), self.px(26.0), self.px(26.0)));
                     let lit = self.hot == id_of(i, what);
-                    self.back.cell(&r, if lit { c.accent } else if crate::glass::on() { c.strong } else { c.panel });
-                    self.back.draw(icon, &r, 14.0 * scale, if lit { c.accent_ink } else { c.ink });
+                    // over a picture, so never see-through
+                    self.back.cell(&r, if lit { c.accent } else { plate() });
+                    self.back.draw(icon, &r, 14.0 * scale, if lit { c.accent_ink } else { solid_colours().ink });
                     cells.push((r, id_of(i, what)));
                     if lit {
                         about = l(name).to_string();
