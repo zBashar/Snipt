@@ -119,6 +119,8 @@ struct ScreenFeed {
     session: GraphicsCaptureSession,
     arrived: i64,
     bordered: bool,
+    /// What is being filmed. Kept for as long as the filming lasts.
+    _item: GraphicsCaptureItem,
 }
 
 fn take(from: &Direct3D11CaptureFramePool, state: &Mutex<FeedState>) -> Result<()> {
@@ -189,7 +191,7 @@ impl ScreenFeed {
                 _ = session.SetMinUpdateInterval(TimeSpan { duration: 10_000 });
             }
             session.StartCapture()?;
-            Ok(ScreenFeed { state, pool, session, arrived, bordered })
+            Ok(ScreenFeed { state, pool, session, arrived, bordered, _item: item })
         }
     }
 
@@ -376,7 +378,10 @@ impl VideoWriter {
             ManuallyDrop::drop(&mut layer.pInputSurface);
             drawn?;
 
-            buffer.SetCurrentLength(buffer.GetMaxLength()?)?;
+            // some drivers refuse these two, and the picture is written all the same
+            if let Ok(size) = buffer.GetMaxLength() {
+                _ = buffer.SetCurrentLength(size);
+            }
             sample.SetSampleTime(slot_time(slot))?;
             sample.SetSampleDuration(slot_time(slot + 1) - slot_time(slot))?;
             self.writer.WriteSample(self.stream, &sample)?;
@@ -393,11 +398,11 @@ impl VideoWriter {
             buffer.Lock(&mut data, None, None)?;
             std::ptr::copy_nonoverlapping(pcm.as_ptr() as *const u8, data, size as usize);
             _ = buffer.Unlock();
-            buffer.SetCurrentLength(size)?;
+            _ = buffer.SetCurrentLength(size);
             let sample = late::mf_sample()?;
-            sample.AddBuffer(&buffer)?;
-            sample.SetSampleTime(from * SECOND / SAMPLE_RATE as i64)?;
-            sample.SetSampleDuration(pcm.len() as i64 / 2 * SECOND / SAMPLE_RATE as i64)?;
+            _ = sample.AddBuffer(&buffer);
+            _ = sample.SetSampleTime(from * SECOND / SAMPLE_RATE as i64);
+            _ = sample.SetSampleDuration(pcm.len() as i64 / 2 * SECOND / SAMPLE_RATE as i64);
             self.writer.WriteSample(self.sound_stream, &sample)
         }
     }

@@ -606,6 +606,7 @@ impl Pin {
     }
 
     fn close(&mut self) {
+        self.motion.home = window_rect(self.hwnd); // it leaves from where it was dragged to
         if self.motion.leave(self.hwnd, (0, 0)) {
             destroy(self.hwnd);
         }

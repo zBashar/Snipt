@@ -648,7 +648,7 @@ impl Overlay {
         for g in &self.groups {
             self.dirty_area(rect(g.left, g.top, g.right, g.bottom + rise));
         }
-        if self.tip >= 0 {
+        if self.tip >= 0 && (self.tip as usize) < self.items.len() {
             self.dirty_area(self.tip_box());
         }
         if self.selected >= 0 {
@@ -845,8 +845,11 @@ impl Overlay {
                     return;
                 }
                 self.change(|o| {
-                    let dx = (p.x - o.from.x).clamp(o.limit.left - o.from_selection.left, o.limit.right - o.from_selection.right);
-                    let dy = (p.y - o.from.y).clamp(o.limit.top - o.from_selection.top, o.limit.bottom - o.from_selection.bottom);
+                    // a selection larger than its limit has nowhere to go, and must not be asked to
+                    let (lx, hx) = (o.limit.left - o.from_selection.left, o.limit.right - o.from_selection.right);
+                    let (ly, hy) = (o.limit.top - o.from_selection.top, o.limit.bottom - o.from_selection.bottom);
+                    let dx = (p.x - o.from.x).clamp(lx.min(hx), hx);
+                    let dy = (p.y - o.from.y).clamp(ly.min(hy), hy);
                     o.selection = o.from_selection.shift(dx, dy);
                     o.corners = 0;
                     o.mouse = p;
@@ -898,10 +901,16 @@ impl Overlay {
                         let side = (at.x - a.x).abs().max((at.y - a.y).abs());
                         at = pt(a.x + if at.x < a.x { -side } else { side }, a.y + if at.y < a.y { -side } else { side });
                     }
-                    s.points[1] = at;
+                    if s.points.len() > 1 {
+                        s.points[1] = at;
+                    }
                 }
             }),
             Grab::MoveShape | Grab::Handle => {
+                if self.selected < 0 || self.selected as usize >= self.shapes.len() {
+                    self.grab = Grab::None; // deleted with a key while it was being dragged
+                    return;
+                }
                 if !self.moved {
                     return;
                 }
@@ -1057,8 +1066,9 @@ impl Overlay {
             self.mode = Mode::Area;
         }
         self.change(|o| {
-            o.selection = o.screen_of(o.mouse).bounds;
-            o.corners = 0;
+            // of a snip being marked up, "everything" is the snip
+            o.selection = if o.picture { o.limit } else { o.screen_of(o.mouse).bounds };
+            o.corners = if o.picture { o.limit_corners } else { 0 };
             o.stage = Stage::Drag;
         });
         self.was_selected(false);
@@ -1566,6 +1576,8 @@ impl Overlay {
         self.ticket += 1;
         if let (Some(hide), Some(cut)) = (&self.on_hide, crop(&self.shot, self.selection)) {
             hide(std::sync::Arc::new(cut), self.ticket);
+        } else {
+            self.looking = false;
         }
     }
 
@@ -1777,6 +1789,7 @@ impl Overlay {
         self.items.clear();
         self.groups.clear();
         if self.stage != Stage::Ready || !matches!(self.grab, Grab::None | Grab::Press | Grab::DrawNew) {
+            self.tip = -1; // the button it was about is gone
             return;
         }
         let around = self.framed();

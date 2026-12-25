@@ -124,8 +124,10 @@ pub fn suspend_hotkeys() {
         }
         let keys = KEYS.get();
         if let Some(thread) = keys.hook_thread.take() {
+            use std::os::windows::io::AsRawHandle;
             _ = PostThreadMessageW(keys.hook_thread_id, WM_QUIT, WPARAM(0), LPARAM(0));
-            _ = thread.join();
+            // a second at most: a thread that does not answer must not hold up the whole program
+            WaitForSingleObject(HANDLE(thread.as_raw_handle() as _), 1000);
         }
     }
 }
@@ -162,7 +164,9 @@ pub fn apply_hotkeys() {
             HOOK.store(0, Relaxed);
         });
         if let Ok(thread) = thread {
-            keys.hook_thread_id = is_ready.recv_timeout(std::time::Duration::from_secs(1)).unwrap_or(0);
+            use std::os::windows::io::AsRawHandle;
+            _ = is_ready.recv_timeout(std::time::Duration::from_secs(1));
+            keys.hook_thread_id = windows::Win32::System::Threading::GetThreadId(HANDLE(thread.as_raw_handle() as _)); // known even if it is slow to start
             keys.hook_thread = Some(thread);
         }
     }

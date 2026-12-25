@@ -12,10 +12,21 @@ use windows::core::{BOOL, Error, GUID, HRESULT, IInspectable, IUnknown, Interfac
 
 /// A function of a library, by name. F must be the function's real type.
 unsafe fn find<F: Copy>(library: &str, name: &str) -> Result<F> {
+    // Looked up once and remembered: a recording asks for some of these many times a second.
+    static FOUND: std::sync::Mutex<Vec<(String, usize)>> = std::sync::Mutex::new(Vec::new());
+    let key = format!("{library}!{name}");
     unsafe {
+        if let Ok(known) = FOUND.lock() {
+            if let Some((_, at)) = known.iter().find(|k| k.0 == key) {
+                return Ok(std::mem::transmute_copy(at));
+            }
+        }
         let module = LoadLibraryW(PCWSTR(wide(library).as_ptr()))?;
         let name = format!("{name}\0");
-        let found = GetProcAddress(module, PCSTR(name.as_ptr())).ok_or(Error::from(E_NOTIMPL))?;
+        let found = GetProcAddress(module, PCSTR(name.as_ptr())).ok_or(Error::from(E_NOTIMPL))? as usize;
+        if let Ok(mut known) = FOUND.lock() {
+            known.push((key, found));
+        }
         Ok(std::mem::transmute_copy(&found))
     }
 }

@@ -257,9 +257,10 @@ impl Widget {
             self.take_glass();
         }
         let origin = place_at_home(&self.home, self.shown(), &self.screen);
+        self.back.ground(None, c.panel); // under it all, wherever the glass does not reach
         match self.glass.as_ref().filter(|_| crate::glass::on()) {
             Some(glass) => self.back.draw_image(glass, &bx(self.glass_area.left - origin.left, self.glass_area.top - origin.top, glass.w, glass.h)),
-            None => self.back.ground(None, c.panel),
+            None => {}
         }
 
         // Header, on graph paper

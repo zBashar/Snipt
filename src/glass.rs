@@ -33,7 +33,7 @@ pub fn behind(area: Rect) -> Option<Image> {
     if area.empty() {
         return None;
     }
-    if PRETEND_SCREEN.load(Relaxed) {
+    if PRETEND_SCREEN.load(Relaxed) || testing() {
         return Some(frost(&pretend(area)));
     }
     grab_screen(area).map(|seen| frost(&seen))
@@ -126,7 +126,7 @@ pub fn frost(seen: &Image) -> Image {
     let small = turned(&side, sh, sw);
     // the tint: enough of it that words on top read well whatever is behind
     let dark = settings().dark;
-    let (tint, strength): ([u32; 3], u32) = if dark { ([14, 14, 16], 150) } else { ([240, 240, 236], 158) };
+    let (tint, strength): ([u32; 3], u32) = if dark { ([14, 14, 16], 172) } else { ([240, 240, 236], 190) };
     let tinted: Vec<[u32; 3]> = small
         .iter()
         .map(|p| {
