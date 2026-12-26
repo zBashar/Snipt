@@ -132,7 +132,6 @@ enum class S
     History, HistoryNote, HistoryEmpty, HistoryEmptyNote, Clear, Edit, DragOut, Backdrop, Room, Shadow, Rounded,
     HidePrivate, LookingForPrivate, HiddenCount, NothingPrivate, CodeCopied, OpenLink,
     MakeGif, MakingGif, MakingGifNote, GifFailed, GifFailedNote, GifTooLong, GifTooLongNote, FileGone, FileGoneNote, Play, RecentSnips, HelpHistory,
-    Support, SupportNote, Donate,
     Count
 };
 const wchar_t* L(S id);

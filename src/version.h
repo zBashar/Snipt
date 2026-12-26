@@ -7,6 +7,3 @@
 
 // Where updates come from: owner/name on GitHub.
 #define SNIPT_REPO "zBashar/Snipt"
-
-// Where the Donate button in the settings leads.
-#define SNIPT_DONATE L"https://github.com/sponsors/zBashar"
