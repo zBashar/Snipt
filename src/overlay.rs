@@ -175,6 +175,8 @@ pub struct Overlay {
     groups: Vec<Rect>,
     /// The glass under each group, for the theme it was made in.
     frosts: Vec<(Rect, bool, Option<Image>)>,
+    /// Windows that stayed in front even after this one was put there: Windows' own, which nothing can cover.
+    unbeaten: Vec<isize>,
     hot: i32,
     pressed: i32,
     tip: i32,
@@ -276,6 +278,7 @@ impl Overlay {
             future: Vec::new(),
             groups: Vec::new(),
             frosts: Vec::new(),
+            unbeaten: Vec::new(),
             hot: -1,
             pressed: -1,
             tip: -1,
@@ -343,11 +346,70 @@ impl Overlay {
         }
         uncloak(self.hwnd);
         crate::app::take_foreground(self.hwnd);
+        timer(self.hwnd, 5, 200); // see stay_in_front
         if self.picture {
             return;
         }
         self.finder = Some(PartFinder::new(self.hwnd));
         self.ask(self.mouse);
+    }
+
+    /// A bar that keeps itself above everything, like a taskbar of another make, can come back on top of the capture
+    /// screen: then the pointer lands on the bar and nothing under it can be selected. So every now and then this looks
+    /// whether another program's window lies in front, and steps in front of it again. Snipt's own menu and notes are
+    /// put back above. What stays in front all the same is left alone from then on: Start, search and their like live
+    /// on a level of their own.
+    pub fn stay_in_front(&mut self) {
+        if self.hwnd.is_invalid() || self.finished || !unsafe { IsWindowVisible(self.hwnd) }.as_bool() {
+            return;
+        }
+        let above = |unbeaten: &[isize]| {
+            let (mut theirs, mut ours) = (Vec::new(), Vec::new());
+            let mut next = unsafe { GetWindow(self.hwnd, GW_HWNDPREV) };
+            let mut steps = 0;
+            while let Ok(window) = next {
+                steps += 1;
+                if window.is_invalid() || steps > 500 {
+                    break;
+                }
+                next = unsafe { GetWindow(window, GW_HWNDPREV) };
+                if !unsafe { IsWindowVisible(window) }.as_bool() {
+                    continue;
+                }
+                // Only what was already on screen when the capture began is stepped in front of: it is in the picture,
+                // and selecting it there is the point. What opens later, such as the box of an input method, stays.
+                if !self.windows.iter().any(|w| w.hwnd == window) {
+                    if own_window(window) {
+                        ours.push(window);
+                    }
+                    continue;
+                }
+                let style = unsafe { GetWindowLongW(window, GWL_EXSTYLE) } as u32;
+                let r = window_rect(window);
+                if style & WS_EX_TRANSPARENT.0 != 0 || r.clip(&self.area).pixels() < 64 || unbeaten.contains(&(window.0 as isize)) {
+                    continue; // lets clicks through, or covers nothing, or cannot be covered
+                }
+                let mut cloaked = 0i32;
+                unsafe { _ = windows::Win32::Graphics::Dwm::DwmGetWindowAttribute(window, windows::Win32::Graphics::Dwm::DWMWA_CLOAKED, &mut cloaked as *mut _ as *mut _, 4) };
+                if cloaked == 0 {
+                    theirs.push(window);
+                }
+            }
+            (theirs, ours)
+        };
+        let (theirs, ours) = above(&self.unbeaten);
+        if theirs.is_empty() {
+            return;
+        }
+        unsafe {
+            _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            // nearest first in the list, so the last one raised here is the one that was in front of all
+            for own in &ours {
+                _ = SetWindowPos(*own, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+        }
+        let (still, _) = above(&self.unbeaten);
+        self.unbeaten.extend(still.iter().map(|w| w.0 as isize));
     }
 
     fn screen_of(&self, p: Point) -> &Screen {
@@ -2521,6 +2583,7 @@ impl Window for Overlay {
                         stop_timer(hwnd, 4);
                         self.change(|o| o.said.clear());
                     }
+                    5 => self.stay_in_front(),
                     _ => {}
                 }
                 return LRESULT(0);

@@ -171,6 +171,39 @@ pub fn swap_test() {
     check!(!overlay_is_open() && !widget_is_open()); // all of it goes together
     settle(50);
 
+    // A bar of another make that puts itself back on top, as a taskbar does: the capture screen steps in front of it
+    // again, with the menu still above, so what is on the bar can be selected
+    unsafe {
+        unsafe extern "system" fn plain(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            unsafe { DefWindowProcW(window, message, w, l) }
+        }
+        let class = WNDCLASSW { lpfnWndProc: Some(plain), lpszClassName: w!("SniptTestBar"), ..Default::default() };
+        RegisterClassW(&class);
+        let bar = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, class.lpszClassName, w!("a bar"), WS_POPUP, 0, 0, 600, 40, None, None, None, None).unwrap_or_default();
+        _ = ShowWindow(bar, SW_SHOWNOACTIVATE);
+        settle(50);
+        run(Command::Area, 0);
+        capture = capture_screen();
+        let in_front_of_capture = |window: HWND| {
+            let mut next = GetWindow(capture, GW_HWNDPREV);
+            while let Ok(above) = next {
+                if above == window {
+                    return true;
+                }
+                next = GetWindow(above, GW_HWNDPREV);
+            }
+            false
+        };
+        check!(overlay_is_open() && !in_front_of_capture(bar));
+        _ = SetWindowPos(bar, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        check!(in_front_of_capture(bar));
+        check!(until(|| !in_front_of_capture(bar)));
+        check!(overlay_is_open() && widget_is_open() && on_top());
+        cancel_capture();
+        settle(50);
+        _ = DestroyWindow(bar);
+    }
+
     // Copying at once is what people get. A tap of Ctrl on the way brings the tools, a key that merely repeats does not
     settings().copy_right_away = true;
     for way in 0..3 {
