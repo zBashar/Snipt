@@ -72,11 +72,14 @@ pub enum Command {
     CheckUpdate,
     Restart,
     History,
+    /// From the installer's box "Use Snipt in place of the Snipping Tool": `snipt.exe replace on` and `replace off`.
+    ReplaceOn,
+    ReplaceOff,
 }
 impl Command {
     pub fn from(n: usize) -> Command {
         use Command::*;
-        *[None, Widget, Area, FullScreen, LongPage, CopyText, PickColour, SameArea, Folder, Quit, Video, CheckUpdate, Restart, History].get(n).unwrap_or(&None)
+        *[None, Widget, Area, FullScreen, LongPage, CopyText, PickColour, SameArea, Folder, Quit, Video, CheckUpdate, Restart, History, ReplaceOn, ReplaceOff].get(n).unwrap_or(&None)
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

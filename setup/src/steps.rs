@@ -275,6 +275,25 @@ pub fn open_program(again: bool) {
     unsafe { ShellExecuteW(None, w!("open"), &file, &with, &folder, SW_SHOWNORMAL) };
 }
 
+/// Tells the program whether it stands in for the part of Windows it can replace, with the words app.txt gives for
+/// yes ("default on") and for no ("default off"). The program does the switching itself, as the person, and is waited
+/// for, so that it is done before the program is opened.
+pub fn stand_in(yes: bool) {
+    let with = about(if yes { "default on" } else { "default off" });
+    if with.is_empty() {
+        return;
+    }
+    let mut command = std::process::Command::new(home().join(about("exe")));
+    command.args(with.split_whitespace()).current_dir(home()).creation_flags(0x0800_0000);
+    let Ok(mut child) = command.spawn() else { return };
+    for _ in 0..80 {
+        if matches!(child.try_wait(), Ok(Some(_)) | Err(_)) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+}
+
 /// Starts this same program with an administrator's rights and waits for it. Windows asks the person first.
 fn as_administrator(arguments: &str) -> Done {
     let own = std::env::current_exe().map_err(|e| e.to_string())?;

@@ -15,6 +15,12 @@ start = yes
 again with = tray
 # Where the settings are. They stay through updates and removal, unless the person asks otherwise.
 settings = %APPDATA%\Snipt
+# A second box in the installer, at a first installing only. Ticked, Print Screen and Win+Shift+S open Snipt; unticked,
+# both stay with Windows. Snipt writes the choice down itself, and a running copy follows at once.
+default = Use Snipt in place of the Snipping Tool
+default ar = استخدام Snipt بدلًا من أداة القص
+default on = replace on
+default off = replace off
 removed = Print Screen is back with Snipping Tool.
 removed ar = عاد مفتاح Print Screen إلى أداة القص.
 # Where newer versions come from. The updater asks nowhere else.

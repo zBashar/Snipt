@@ -699,6 +699,14 @@ pub fn run(command: Command, delay: i32) {
     if command == Command::None {
         return sweep_pins();
     }
+    if command == Command::ReplaceOn || command == Command::ReplaceOff {
+        // the installer's choice, for a copy that is running: it follows at once
+        let s = settings();
+        s.replace_snipping_tool = command == Command::ReplaceOn;
+        s.save();
+        apply_hotkeys();
+        return refresh_widget();
+    }
     timer(main, 2, 30000); // some time after, give back whatever this used
     if command == Command::CheckUpdate {
         return check_for_update(); // also from the settings next to a capture
@@ -985,7 +993,12 @@ pub fn app_main(args: &[String]) -> i32 {
     if args.len() == 2 && args[0] == "update" {
         return update::update_main(HWND(args[1].trim().parse::<usize>().unwrap_or(0) as _));
     }
-    let command = parse_command(args.first().map_or("", |a| a.as_str()));
+    let replace = args.first().is_some_and(|a| a == "replace");
+    let command = if replace {
+        if args.get(1).is_some_and(|a| a == "off") { Command::ReplaceOff } else { Command::ReplaceOn }
+    } else {
+        parse_command(args.first().map_or("", |a| a.as_str()))
+    };
     let restarted = args.first().is_some_and(|a| a == "restarted");
     unsafe {
         let only = CreateMutexW(None, true, w!("Snipt.OneInstance"));
@@ -1010,6 +1023,14 @@ pub fn app_main(args: &[String]) -> i32 {
         }
         if command == Command::Quit || command == Command::Restart {
             return 0; // nothing is running to do that to
+        }
+        if replace {
+            // Nothing is running: the choice is written down for the next start, and no window is shown.
+            let s = settings();
+            s.load();
+            s.replace_snipping_tool = command == Command::ReplaceOn;
+            s.save();
+            return 0;
         }
         _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
         settings().load();

@@ -1,4 +1,4 @@
-//! The one window: the icon, a few words, one box to tick and one button. Light or dark as Windows is, with the accent
+//! The one window: the icon, a few words, a box or two to tick and one button. Light or dark as Windows is, with the accent
 //! colour of Windows, in English or Arabic as Windows is.
 use crate::{about, name, steps};
 use std::cell::RefCell;
@@ -30,13 +30,15 @@ struct State {
     stage: Stage,
     /// Start with Windows, or: the settings go too.
     ticked: bool,
+    /// The second box, only when installing a program that can stand in for a part of Windows: whether it does.
+    in_place: bool,
     /// The program was here already, so this is an update.
     again: bool,
     arabic: bool,
     dark: bool,
     accent: u32,
     error: String,
-    /// 1 the button, 2 the box.
+    /// 1 the button, 2 the box, 3 the second box.
     under_mouse: u8,
     /// Everything that moves, each from 0 to 1: the window coming in, the words of a stage coming in, the mouse on the
     /// button and on the box, the tick. They glide to where they should be, a step every frame.
@@ -45,6 +47,8 @@ struct State {
     on_button: f32,
     on_box: f32,
     tick: f32,
+    on_second: f32,
+    second_tick: f32,
     /// When the work began, for the line that runs while it lasts.
     began: std::time::Instant,
 }
@@ -68,6 +72,8 @@ impl State {
         glide(&mut self.on_button, (self.under_mouse == 1) as u8 as f32, 0.22);
         glide(&mut self.on_box, (self.under_mouse == 2) as u8 as f32, 0.22);
         glide(&mut self.tick, self.ticked as u8 as f32, 0.2);
+        glide(&mut self.on_second, (self.under_mouse == 3) as u8 as f32, 0.22);
+        glide(&mut self.second_tick, self.in_place as u8 as f32, 0.2);
         moving
     }
 }
@@ -81,7 +87,10 @@ thread_local! { static STATE: RefCell<Option<State>> = const { RefCell::new(None
 const WM_DONE: u32 = WM_APP + 1;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 const WIDE: i32 = 460;
-const HIGH: i32 = 280;
+/// A program with a second box gets the room for it.
+fn high() -> i32 {
+    if about("default").is_empty() { 280 } else { 312 }
+}
 
 fn number(key: PCWSTR, value: PCWSTR) -> Option<u32> {
     let (mut out, mut size) = (0u32, 4u32);
@@ -131,11 +140,26 @@ fn place(hwnd: HWND, s: &State, x: i32, y: i32, w: i32, h: i32) -> RECT {
 }
 
 fn button_place(hwnd: HWND, s: &State) -> RECT {
-    place(hwnd, s, WIDE - 32 - 150, HIGH - 32 - 40, 150, 40)
+    place(hwnd, s, WIDE - 32 - 150, high() - 32 - 40, 150, 40)
 }
 
 fn box_place(hwnd: HWND, s: &State) -> RECT {
     place(hwnd, s, 32, 172, 300, 28)
+}
+
+/// The second box sits a row lower.
+fn second_place(hwnd: HWND, s: &State) -> RECT {
+    place(hwnd, s, 32, 204, WIDE - 64, 28)
+}
+
+/// Only at a first installing: later the program's own settings hold this choice, and an update leaves it alone.
+fn has_second(s: &State) -> bool {
+    s.stage == Stage::Asking && matches!(s.job, Job::Install(_)) && !s.again && !about("default").is_empty()
+}
+
+fn second_text(s: &State) -> String {
+    let arabic = about("default ar");
+    (if s.arabic && !arabic.is_empty() { arabic } else { about("default") }).to_string()
 }
 
 fn has_box(s: &State) -> bool {
@@ -194,18 +218,19 @@ fn paint(hwnd: HWND, s: &State) {
         write(name(), place(hwnd, s, 108, 30, 320, 36), 26, 600, ink, DT_SINGLELINE);
         write(&format!("{} \u{202a}{}\u{202c}", words(s, "Version", "الإصدار"), crate::VERSION), place(hwnd, s, 108, 66, 320, 22), 14, 400, quiet, DT_SINGLELINE);
         write(&body_text(s), lower(place(hwnd, s, 32, 112, WIDE - 64, 56)), 15, 400, come(if s.stage == Stage::Failed { 0xd84a3a } else { ink }), DT_WORDBREAK);
-        if has_box(s) {
-            let row = lower(box_place(hwnd, s));
-            let square = lower(place(hwnd, s, 32, 176, 20, 20));
-            let edge = mix(mix(line, ink, part(s.on_box)), s.accent, part(s.tick));
-            fill(&square, come(mix(back, s.accent, part(s.tick))), come(edge), 6);
-            if s.tick > 0.02 {
+        // A box with its words: the edge darkens under the mouse, and the tick draws itself.
+        let tick_box = |row: RECT, y: i32, text: &str, over: f32, tick: f32| {
+            let row = lower(row);
+            let square = lower(place(hwnd, s, 32, y + 4, 20, 20));
+            let edge = mix(mix(line, ink, part(over)), s.accent, part(tick));
+            fill(&square, come(mix(back, s.accent, part(tick))), come(edge), 6);
+            if tick > 0.02 {
                 // The tick is drawn as far as it has come: first the short stroke down, then the long one up.
                 let pen = CreatePen(PS_SOLID, 2 * dpi / 96, colour(on(s.accent)));
                 let old = SelectObject(dc, pen.into());
                 let (w, h) = ((square.right - square.left) as f32, (square.bottom - square.top) as f32);
                 let at = |x: f32, y: f32| (square.left + (w * x / 20.0) as i32, square.top + (h * y / 20.0) as i32);
-                let (first, second) = ((s.tick * 2.5).min(1.0), ((s.tick - 0.4) / 0.6).clamp(0.0, 1.0));
+                let (first, second) = ((tick * 2.5).min(1.0), ((tick - 0.4) / 0.6).clamp(0.0, 1.0));
                 let (a, b) = (at(5.0, 10.0), at(5.0 + 4.0 * first, 10.0 + 4.0 * first));
                 _ = MoveToEx(dc, a.0, a.1, None);
                 _ = LineTo(dc, b.0, b.1);
@@ -216,8 +241,14 @@ fn paint(hwnd: HWND, s: &State) {
                 SelectObject(dc, old);
                 _ = DeleteObject(pen.into());
             }
-            let label = place(hwnd, s, 62, 172, 270, 28);
-            write(&box_text(s), RECT { top: row.top, bottom: row.bottom, ..label }, 15, 400, come(ink), DT_SINGLELINE | DT_VCENTER);
+            let label = place(hwnd, s, 62, y, WIDE - 94, 28);
+            write(text, RECT { top: row.top, bottom: row.bottom, ..label }, 15, 400, come(ink), DT_SINGLELINE | DT_VCENTER);
+        };
+        if has_box(s) {
+            tick_box(box_place(hwnd, s), 172, &box_text(s), s.on_box, s.tick);
+        }
+        if has_second(s) {
+            tick_box(second_place(hwnd, s), 204, &second_text(s), s.on_second, s.second_tick);
         }
         if s.stage != Stage::Working {
             // The button grows a little and changes its shade under the mouse.
@@ -229,7 +260,7 @@ fn paint(hwnd: HWND, s: &State) {
             write(&button_text(s), button, 15, 600, mix(shade, on(s.accent), part(s.arrived)), DT_SINGLELINE | DT_VCENTER | DT_CENTER);
         } else {
             // While it works, a piece of the accent colour runs along a line, gathering speed and slowing again.
-            let track = place(hwnd, s, 32, HIGH - 54, WIDE - 64, 4);
+            let track = place(hwnd, s, 32, high() - 54, WIDE - 64, 4);
             fill(&track, come(mix(back, line, 90)), come(mix(back, line, 90)), 4);
             let t = (s.began.elapsed().as_millis() % 1400) as f32 / 1400.0;
             let eased = t * t * (3.0 - 2.0 * t);
@@ -271,11 +302,12 @@ fn go(hwnd: HWND) {
         let s = state.as_mut()?;
         match s.stage {
             Stage::Asking => {
+                let has_second_now = has_second(s);
                 s.stage = Stage::Working;
                 (s.arrived, s.began) = (0.0, std::time::Instant::now());
                 Some(match &s.job {
-                    Job::Install(files) => (Some(files.clone()), s.ticked),
-                    Job::Remove => (None, s.ticked),
+                    Job::Install(files) => (Some(files.clone()), s.ticked, has_second_now.then_some(s.in_place)),
+                    Job::Remove => (None, s.ticked, None),
                 })
             }
             Stage::Working => None,
@@ -292,12 +324,12 @@ fn go(hwnd: HWND) {
     if close {
         unsafe { _ = DestroyWindow(hwnd) }
     }
-    let Some((files, ticked)) = work else { return };
+    let Some((files, ticked, in_place)) = work else { return };
     animate(hwnd);
     let window = hwnd.0 as isize;
     std::thread::spawn(move || {
         let done = match files {
-            Some(files) => steps::install(&files, Some(ticked)),
+            Some(files) => steps::install(&files, Some(ticked)).map(|_| in_place.map_or((), steps::stand_in)),
             None => steps::remove(ticked),
         };
         let error = Box::into_raw(Box::new(done.err().unwrap_or_default()));
@@ -326,7 +358,7 @@ extern "system" fn handle(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPAR
         WM_MOUSEMOVE => {
             let changed = STATE.with_borrow_mut(|s| {
                 let s = s.as_mut()?;
-                let now = if s.stage != Stage::Working && inside(&button_place(hwnd, s), x, y) { 1 } else if has_box(s) && inside(&box_place(hwnd, s), x, y) { 2 } else { 0 };
+                let now = if s.stage != Stage::Working && inside(&button_place(hwnd, s), x, y) { 1 } else if has_box(s) && inside(&box_place(hwnd, s), x, y) { 2 } else if has_second(s) && inside(&second_place(hwnd, s), x, y) { 3 } else { 0 };
                 (now != std::mem::replace(&mut s.under_mouse, now)).then_some(())
             });
             let mut leaving = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
@@ -344,6 +376,10 @@ extern "system" fn handle(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPAR
                 if has_box(s) && inside(&box_place(hwnd, s), x, y) {
                     s.ticked = !s.ticked;
                     return Some(2);
+                }
+                if has_second(s) && inside(&second_place(hwnd, s), x, y) {
+                    s.in_place = !s.in_place;
+                    return Some(3);
                 }
                 None
             });
@@ -416,7 +452,8 @@ pub fn run(job: Job) {
             Job::Remove => false,
         };
         let arabic = crate::arabic();
-        STATE.set(Some(State { job, stage: Stage::Asking, ticked, again, arabic, dark, accent, error: String::new(), under_mouse: 0, opened: 0.0, arrived: 0.0, on_button: 0.0, on_box: 0.0, tick: ticked as u8 as f32, began: std::time::Instant::now() }));
+        let in_place = about("default ticked") != "no";
+        STATE.set(Some(State { job, stage: Stage::Asking, ticked, in_place, on_second: 0.0, second_tick: in_place as u8 as f32, again, arabic, dark, accent, error: String::new(), under_mouse: 0, opened: 0.0, arrived: 0.0, on_button: 0.0, on_box: 0.0, tick: ticked as u8 as f32, began: std::time::Instant::now() }));
 
         let module = GetModuleHandleW(None).unwrap_or_default();
         let class = WNDCLASSW {
@@ -434,7 +471,7 @@ pub fn run(job: Job) {
         _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &on as *const _ as *const _, 4);
         // The size the inside needs at this screen's zoom, in the middle of the screen the window is on.
         let dpi = GetDpiForWindow(hwnd).max(96) as i32;
-        let mut frame = RECT { left: 0, top: 0, right: WIDE * dpi / 96, bottom: HIGH * dpi / 96 };
+        let mut frame = RECT { left: 0, top: 0, right: WIDE * dpi / 96, bottom: high() * dpi / 96 };
         _ = windows::Win32::UI::HiDpi::AdjustWindowRectExForDpi(&mut frame, style, false, WS_EX_LAYERED, dpi as u32);
         let (w, h) = (frame.right - frame.left, frame.bottom - frame.top);
         let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };

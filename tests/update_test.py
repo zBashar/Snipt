@@ -83,12 +83,32 @@ try:
     try: os.remove(exe)
     except PermissionError: held = True
     check("it really is running from snipt.exe", held)
+    # The installer's box "Use Snipt in place of the Snipping Tool": a running copy follows, and writes it down
+    def replacing(value):
+        for _ in range(50):
+            if f"replaceSnippingTool={value}" in open(ini, encoding="utf-16").read().splitlines(): return True
+            time.sleep(0.1)
+        return False
+    check("replace on ends at once", subprocess.run([exe, "replace", "on"], timeout=10).returncode == 0)
+    check("the running copy takes Print Screen", replacing(1))
+    subprocess.run([exe, "replace", "off"], timeout=10)
+    check("and gives it back", replacing(0))
+    spare = os.path.join(folder, "spare.exe")
+    shutil.copy(exe, spare)
     subprocess.run([exe, "quit"])
     for _ in range(50):
         time.sleep(0.1)
         try: os.remove(exe); break
         except PermissionError: pass
     check("and it quits cleanly", not os.path.exists(exe))
+    # With nothing running the choice is only written down: no window, no copy left running
+    check("replace on with nothing running ends at once", subprocess.run([spare, "replace", "on"], timeout=10).returncode == 0)
+    check("it is written down", replacing(1))
+    subprocess.run([spare, "replace", "off"], timeout=10)
+    subprocess.run([spare, "replace", "off"], timeout=10)
+    check("off, also when asked twice", replacing(0))
+    os.remove(spare)
+    check("no copy stayed running", not os.path.exists(spare))
     settings = open(ini, encoding="utf-16").read().splitlines()
     check("the settings are as they were", all(line in settings for line in KEPT))
 finally:

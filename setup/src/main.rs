@@ -2,6 +2,8 @@
 //!
 //!   Name-Setup.exe             shows a window with one button and installs
 //!   Name-Setup.exe /quiet      installs without a window. /nostart: does not open the program afterwards
+//!                              /default or /nodefault: the program stands in for its part of Windows, or does
+//!                              not. Without either, that is left as it is
 //!   Uninstall.exe              asks, then removes. /quiet: without asking. /all: the settings go too
 //!
 //!   Uninstall.exe /update     looks for a newer version and installs it. A task of Windows does that every hour
@@ -53,7 +55,14 @@ fn main() {
             (true, false) => steps::remove(has("/all")),
             (false, _) if files.is_empty() => Err("nothing to install".into()),
             (false, true) => steps::machine_install(&files, has("/keep")),
-            (false, false) => steps::install(&files, None).map(|_| if !has("/nostart") { steps::open_program(false) }),
+            (false, false) => steps::install(&files, None).map(|_| {
+                if has("/default") || has("/nodefault") {
+                    steps::stand_in(has("/default"));
+                }
+                if !has("/nostart") {
+                    steps::open_program(false)
+                }
+            }),
         };
         std::process::exit(if done.is_ok() { 0 } else { 1 });
     }
