@@ -6,7 +6,7 @@
 //!                              not. Without either, that is left as it is
 //!   Uninstall.exe              asks, then removes. /quiet: without asking. /all: the settings go too
 //!
-//!   Uninstall.exe /update     looks for a newer version and installs it. A task of Windows does that every hour
+//!   Uninstall.exe /update     looks for a newer version and installs it. A task of Windows comes round for that every five minutes
 //!
 //! The program goes where programs go: its files in Program Files, a shortcut in the Start menu, a line in
 //! Settings > Apps. Windows asks for an administrator once, at installing. After that a task keeps the program up to

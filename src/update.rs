@@ -355,6 +355,12 @@ pub fn installed() -> bool {
 
 /// Asks the installer's task to look for a new version now. It works on its own, without Snipt.
 pub fn run_installed_update() -> bool {
+    // The task asks GitHub only once an hour, unless it finds this: then it asks now, and takes the file away.
+    if let Some(data) = std::env::var_os("ProgramData").and_then(|d| d.into_string().ok()) {
+        if exists(&format!("{data}\\Snipt")) {
+            write_whole(&format!("{data}\\Snipt\\look-now"), b"");
+        }
+    }
     unsafe {
         let mut system = [0u16; 300];
         let n = windows::Win32::System::SystemInformation::GetSystemDirectoryW(Some(&mut system)) as usize;

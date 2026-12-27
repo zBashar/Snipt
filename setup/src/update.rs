@@ -1,4 +1,4 @@
-//! The updater. The task made at installing starts it, as Windows itself, every hour and when someone signs in; the
+//! The updater. The task made at installing starts it, as Windows itself, every five minutes and when someone signs in; the
 //! program may start that task too when the person presses "Look for updates".
 //!
 //! It has the rights to change Program Files, so it is strict about what it puts there: only an installer from the
@@ -101,6 +101,14 @@ pub fn run() -> i32 {
     if releases.contains("github.com") && (crate::VERSION.contains("-test.") || steps::shared().join("test-versions").exists()) {
         places.push(format!("{releases}/download/test"));
     }
+    // The task comes round every five minutes. A copy that follows test versions asks each time, so that a new test
+    // arrives within minutes. Every other copy asks once an hour, or at once when the program left the file
+    // "look-now" beside "test-versions" because the person pressed "Look for updates".
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let pressed = std::fs::remove_file(steps::shared().join("look-now")).is_ok();
+    if places.len() == 1 && !pressed && std::env::var_os("SETUP_RELEASES").is_none() && now.saturating_sub(steps::asked(None)) < 55 * 60 {
+        return LATEST;
+    }
     let (list, file) = (format!("{}-setup.json", name().to_lowercase()), format!("{}-Setup.exe", name()));
     let (mut version, mut found, mut answered) = (crate::VERSION.to_string(), None, false);
     for place in &places {
@@ -112,6 +120,9 @@ pub fn run() -> i32 {
             version = v;
             found = Some((place, value(&told, "sha256")));
         }
+    }
+    if answered {
+        steps::asked(Some(now));
     }
     let Some((place, hash)) = found else { return if answered { LATEST } else { UNREACHABLE } };
     let Some(installer) = fetch(&format!("{place}/{file}"), 512 << 20) else { return UNREACHABLE };
