@@ -86,6 +86,24 @@ struct Keys {
 static KEYS: Ui<Keys> = Ui::new(Keys { failed: Vec::new(), hook_thread: None, hook_thread_id: 0, escape_caught: false });
 static HOOK: AtomicIsize = AtomicIsize::new(0);
 static HELD: AtomicU32 = AtomicU32::new(0);
+/// When the held key was last heard of, in ticks. A key that is really held repeats many times a second.
+static HELD_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[link(name = "wtsapi32")]
+unsafe extern "system" {
+    fn WTSRegisterSessionNotification(window: HWND, flags: u32) -> i32;
+}
+const WM_WTSSESSION_CHANGE: u32 = 0x02B1;
+
+/// After the lock screen, sleep, another person's turn or a question from Windows, the letting go of a key may never
+/// have been heard, and Windows may have dropped the hook. So nothing counts as held any more and the keys are set
+/// anew: the first press afterwards works.
+pub fn keys_anew() {
+    HELD.store(0, Relaxed);
+    if !main_window().is_invalid() && !testing() {
+        apply_hotkeys();
+    }
+}
 
 /// Print Screen, Win+Shift+S and Win+Shift+R belong to Snipping Tool, and Windows gives no other way to take them over
 /// without editing the registry. This looks at those three shortcuts and passes every other key straight on. Nothing is stored or logged.
@@ -98,7 +116,14 @@ pub unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT
             return CallNextHookEx(hook, code, w, l);
         }
         let message = w.0 as u32;
+        let (now, down) = (ticks(), message == WM_KEYDOWN || message == WM_SYSKEYDOWN);
+        if HELD.load(Relaxed) == vk && down && now.saturating_sub(HELD_AT.load(Relaxed)) > 1000 {
+            // Silence for a second and then a press: the key was let go where Snipt could not hear it, as behind the
+            // lock screen or a question from Windows. This is a new press.
+            HELD.store(0, Relaxed);
+        }
         if HELD.load(Relaxed) == vk {
+            HELD_AT.store(now, Relaxed);
             if message == WM_KEYUP || message == WM_SYSKEYUP {
                 HELD.store(0, Relaxed);
             }
@@ -108,6 +133,7 @@ pub unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT
             let (win, shift, other) = (key_down(VK_LWIN) || key_down(VK_RWIN), key_down(VK_SHIFT), key_down(VK_CONTROL) || key_down(VK_MENU));
             if !other && (if vk == VK_SNAPSHOT.0 as u32 { !win && !shift } else { win && shift }) {
                 HELD.store(vk, Relaxed);
+                HELD_AT.store(now, Relaxed);
                 tap_unassigned_key();
                 post(main_window(), WM_SNIPT, if vk == 'R' as u32 { Command::Video } else { Command::Area } as usize, 0);
                 return LRESULT(1);
@@ -949,6 +975,12 @@ pub unsafe extern "system" fn main_proc(hwnd: HWND, message: u32, w: WPARAM, lp:
             return LRESULT(1);
         }
         WM_QUERYENDSESSION => return LRESULT(1),
+        // unlocked (8), signed in (5), back at this screen (1, 3); awake again (7, 18)
+        WM_WTSSESSION_CHANGE if matches!(w.0, 1 | 3 | 5 | 8) => keys_anew(),
+        WM_POWERBROADCAST if matches!(w.0, 7 | 18) => {
+            keys_anew();
+            return LRESULT(1);
+        }
         WM_DESTROY => {
             tray(NIM_DELETE);
             let recorder = recorder_window();
@@ -1040,6 +1072,7 @@ pub fn app_main(args: &[String]) -> i32 {
         let Ok(main) = CreateWindowExW(WS_EX_TOOLWINDOW, w!("SniptMain"), w!("Snipt"), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance()), None) else { return 1 };
         set_main_window(main);
         tray(NIM_ADD);
+        WTSRegisterSessionNotification(main, 0); // this person's session only
         apply_hotkeys();
         prepare_shortcuts();
         update::sweep_old_versions();

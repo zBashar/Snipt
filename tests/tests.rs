@@ -1271,6 +1271,14 @@ fn test_takeover() {
     check!(key('R' as u32, true) == 0 && key('R' as u32, false) == 0);
     check!(key('A' as u32, true) == 0 && key(0x5B, true) == 0);
     check!(wait_for(snipt::WM_SNIPT, 60).is_none());
+    // Print Screen goes down and the lock screen hides its letting go. After the unlock the first press works
+    check!(key(0x2C, true) == 1 && wait_for(snipt::WM_SNIPT, 200).is_some());
+    app::keys_anew();
+    check!(key(0x2C, true) == 1 && wait_for(snipt::WM_SNIPT, 200).is_some_and(|(command, _)| command == Command::Area as usize));
+    // The same with nothing to tell Snipt, as after a question from Windows: a press after a second of silence is a new one
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    check!(key(0x2C, true) == 1 && wait_for(snipt::WM_SNIPT, 200).is_some());
+    check!(key(0x2C, false) == 1);
 }
 
 fn test_escape_taps() {
