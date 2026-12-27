@@ -578,12 +578,24 @@ pub fn machine_remove() -> Done {
     reg_remove(HKEY_LOCAL_MACHINE, &listed());
     _ = std::fs::remove_file(shortcut("ProgramData"));
     _ = std::fs::remove_dir_all(shared());
-    let mut left = false;
-    for entry in std::fs::read_dir(&home).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if !same(&path, &own) {
-            let gone = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
-            left |= gone.is_err();
+    // A helper the program started a moment ago may still hold a file, or start the program once more. So the files
+    // get several tries over some seconds, and whatever of the program runs by then is closed again in between.
+    let mut left = true;
+    for round in 0..20 {
+        left = false;
+        for entry in std::fs::read_dir(&home).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if !same(&path, &own) {
+                let gone = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+                left |= gone.is_err();
+            }
+        }
+        if !left {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        if round % 4 == 3 {
+            close_program();
         }
     }
     // A running program cannot delete its own file, and the window that asked may stay open for a while. So the

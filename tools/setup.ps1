@@ -176,7 +176,7 @@ Check ($stray -ne 0 -and (Test-Path "$home_\$Exe")) "a stray copy of the uninsta
 Start-Process "$home_\$Exe"; Wait { (Bar) -ne 0 } 15 | Out-Null; Wait { Away } 15 | Out-Null
 Get-Process $proc | Sort-Object StartTime | Select-Object -First 1 | Stop-Process -Force   # the program is killed
 $gone = Run $remover "/quiet /all"
-Check ($gone -eq 0) "removing without a window"
+Check ($gone -eq 0) "removing without a window ($gone): $((Get-ChildItem $home_ -ErrorAction SilentlyContinue).Name -join ', ')"
 Check (Wait { -not (Test-Path $home_) } 20) "the folder of the program is gone again"
 Check (Wait { -not (Test-Path $own) } 15) "and with /all the settings too"
 Check (Wait { Back } 15) "THE TASKBAR OF WINDOWS IS BACK after a killed bar and a removal"
