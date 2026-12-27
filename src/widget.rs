@@ -45,7 +45,8 @@ pub const CHECK_UPDATE: i32 = 42;
 pub const START_UP: i32 = 43;
 pub const QUIT: i32 = 44;
 pub const GLASS: i32 = 45;
-const IDS: usize = 46;
+pub const DONATE: i32 = 46;
+const IDS: usize = 47;
 /// The timer that looks behind the menu again.
 const GLASS_TIMER: usize = 7;
 
@@ -73,7 +74,8 @@ const HELP: f32 = 40.0;
 const DELAY: f32 = 48.0;
 const ROW: f32 = 46.0;
 const FOOTER: f32 = 42.0;
-const ROWS: i32 = 11;
+const ROWS: i32 = 12;
+pub const DONATE_LINK: &str = "https://github.com/sponsors/zBashar";
 const CLOSED: f32 = HEADER + 2.0 * TILE + VIDEO_ROW + HELP + DELAY;
 
 pub struct Widget {
@@ -476,6 +478,10 @@ impl Widget {
             self.toggle(a, starts_with_windows(), START_UP);
             let a = self.row(&mut y, S::Glass, Some(l(S::GlassNote)), GLASS, 0);
             self.toggle(a, s.glass, GLASS);
+            // quiet: one row at the very end, nothing that pops up or reminds
+            let donate = measure(l(S::Donate), 12.5 * scale, Face::Ui).w + self.px(24.0);
+            let a = self.row(&mut y, S::Support, Some(l(S::SupportNote)), NONE, donate);
+            self.button(bx(a.right - donate, a.top, donate, a.h()), l(S::Donate), DONATE, false, Face::Ui);
             // Quit
             let quit = bx(0, y, size.w, size.h - y);
             let over = self.lit(QUIT).max(if self.focus == QUIT { 1.0 } else { 0.0 });
@@ -690,6 +696,12 @@ impl Widget {
             }
             START_UP => set_starts_with_windows(!starts_with_windows()),
             GLASS => s.glass = !s.glass,
+            DONATE => {
+                app::cancel_capture(); // out of the way of the browser
+                close_widget();
+                app::open_link(DONATE_LINK);
+                return;
+            }
             QUIT => {
                 app::cancel_capture();
                 return app::run(Command::Quit, 0);

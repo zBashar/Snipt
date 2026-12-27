@@ -86,7 +86,9 @@ try:
     # The installer's box "Use Snipt in place of the Snipping Tool": a running copy follows, and writes it down
     def replacing(value):
         for _ in range(50):
-            if f"replaceSnippingTool={value}" in open(ini, encoding="utf-16").read().splitlines(): return True
+            try:
+                if f"replaceSnippingTool={value}" in open(ini, encoding="utf-16").read().splitlines(): return True
+            except (OSError, UnicodeError): pass  # Snipt is writing it this very moment
             time.sleep(0.1)
         return False
     check("replace on ends at once", subprocess.run([exe, "replace", "on"], timeout=10).returncode == 0)

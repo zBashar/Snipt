@@ -158,9 +158,12 @@ pub enum S {
     HelpHistory,
     Glass,
     GlassNote,
+    Support,
+    SupportNote,
+    Donate,
 }
 
-const WORDS: [[&str; 2]; 154] = [
+const WORDS: [[&str; 2]; 157] = [
     ["Area", "منطقة"],
     ["Full screen", "الشاشة كاملة"],
     ["Whole page", "الصفحة كاملة"],
@@ -315,6 +318,9 @@ const WORDS: [[&str; 2]; 154] = [
     ["Your snips and recordings from the last week.", "لقطاتك وتسجيلاتك من الأسبوع الأخير."],
     ["Glass", "زجاج"],
     ["Menus show what is behind them, softly", "تُظهر القوائم ما خلفها بنعومة"],
+    ["Support Snipt", "ادعم Snipt"],
+    ["It is free, and donations help", "البرنامج مجاني، والتبرعات تساعد على استمراره"],
+    ["Donate", "تبرّع"],
 ];
 
 pub fn l(id: S) -> &'static str {
