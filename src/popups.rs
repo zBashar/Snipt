@@ -1,4 +1,5 @@
 //! Small windows: the note that confirms a capture, captures pinned on top of everything, and the frame around an area.
+use crate::rules;
 use crate::anim::{self, Level, Motion, Step, WM_FRAME};
 use crate::backdrop::shrink_to;
 use crate::base::*;
@@ -132,12 +133,12 @@ impl Toast {
     pub fn size(&self) -> Size {
         let actions = self.actions();
         let note = &self.note;
-        let mut text = measure(&note.title, 14.0 * self.scale, Face::Ui).w.max(self.px(260.0).min(measure(if note.kind == ToastKind::Wait { &note.hint } else { &note.text }, 12.0 * self.scale, Face::Ui).w));
+        let mut text = measure(&note.title, rules::BODY * self.scale, Face::Ui).w.max(self.px(260.0).min(measure(if note.kind == ToastKind::Wait { &note.hint } else { &note.text }, rules::LABEL * self.scale, Face::Ui).w));
         for a in &actions {
-            text = text.max(measure(l(a.name), 12.0 * self.scale, Face::Ui).w); // room for what pointing at it says
+            text = text.max(measure(l(a.name), rules::LABEL * self.scale, Face::Ui).w); // room for what pointing at it says
         }
         if !self.draggable().is_empty() {
-            text = text.max(measure(l(S::DragOut), 12.0 * self.scale, Face::Ui).w);
+            text = text.max(measure(l(S::DragOut), rules::LABEL * self.scale, Face::Ui).w);
         }
         Size { w: self.px(12.0 + 44.0 + 12.0) + text + self.px(16.0) + actions.len() as i32 * self.px(40.0), h: self.px(68.0) }
     }
@@ -205,10 +206,10 @@ impl Toast {
             }
         }
         if below.is_empty() {
-            back.say(&note.title, &flip(rect(px(68.0), 0, text_right, size.h)), 14.0 * scale, c.ink, side);
+            back.say(&note.title, &flip(rect(px(68.0), 0, text_right, size.h)), rules::BODY * scale, c.ink, side);
         } else {
-            back.say(&note.title, &flip(rect(px(68.0), px(13.0), text_right, px(35.0))), 14.0 * scale, c.ink, side);
-            back.say(below, &flip(rect(px(68.0), px(34.0), text_right, px(54.0))), 12.0 * scale, c.muted, side);
+            back.say(&note.title, &flip(rect(px(68.0), px(13.0), text_right, px(35.0))), rules::BODY * scale, c.ink, side);
+            back.say(below, &flip(rect(px(68.0), px(34.0), text_right, px(54.0))), rules::LABEL * scale, c.muted, side);
         }
         let mut x = text_right + px(6.0);
         for a in &actions {

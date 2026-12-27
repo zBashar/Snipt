@@ -1,4 +1,5 @@
 //! The strip shown while recording: start, sound, resolution, time, stop. It never appears in the video.
+use crate::rules;
 use crate::anim::{self, Level, Motion, Step, WM_FRAME};
 use crate::app::EscapeTaps;
 use crate::base::*;
@@ -125,18 +126,18 @@ impl RecordBar {
 
     pub fn size(&self) -> Size {
         let scale = self.scale;
-        let go = measure(l(if self.stage == Stage::Ready { S::Record } else { S::Stop }), 13.0 * scale, Face::Ui).w + self.px(50.0);
+        let go = measure(l(if self.stage == Stage::Ready { S::Record } else { S::Stop }), rules::BODY * scale, Face::Ui).w + self.px(50.0);
         if self.stage != Stage::Ready {
             return Size { w: go + self.px(84.0) + if self.sound { 2 * (self.px(HEIGHT) - 1) } else { 0 }, h: self.px(HEIGHT) };
         }
         let mut choices = 0;
         for name in [S::PcSound, S::Microphone] {
-            choices += measure(l(name), 12.5 * scale, Face::Ui).w + self.px(46.0) - 1;
+            choices += measure(l(name), rules::LABEL * scale, Face::Ui).w + self.px(46.0) - 1;
         }
         for each in ALL_LINES {
-            choices += measure(&name_of(each), 12.5 * scale, Face::Ui).w + self.px(22.0) - 1;
+            choices += measure(&name_of(each), rules::LABEL * scale, Face::Ui).w + self.px(22.0) - 1;
         }
-        let note = if self.roomy { measure(&self.note(), 12.0 * scale, Face::Ui).w + self.px(28.0) } else { 0 };
+        let note = if self.roomy { measure(&self.note(), rules::LABEL * scale, Face::Ui).w + self.px(28.0) } else { 0 };
         Size { w: go - 1 + choices + note + self.px(HEIGHT), h: self.px(HEIGHT) }
     }
 
@@ -185,23 +186,23 @@ impl RecordBar {
         };
 
         let label = l(if stage == Stage::Ready { S::Record } else { S::Stop });
-        let word = measure(label, 13.0 * scale, Face::Ui).w;
+        let word = measure(label, rules::BODY * scale, Face::Ui).w;
         let go_id = if stage == Stage::Ready || stage == Stage::Recording { GO } else { NONE };
         cell(&mut x, word + px(50.0), go_id, if stage == Stage::Saving { c.panel } else { anim::blend(c.accent, c.ink, lit(GO)) });
         let ink = if stage == Stage::Saving { c.muted } else { anim::blend(c.accent_ink, c.bg, lit(GO)) };
-        back.draw(if stage == Stage::Ready { Icon::RecordDot } else { Icon::StopSquare }, &flip(bx(px(14.0), 0, px(16.0), size.h)), 16.0 * scale, ink);
-        back.say(label, &flip(bx(px(37.0), 0, word + 2, size.h)), 13.0 * scale, ink, Align::Left);
+        back.draw(if stage == Stage::Ready { Icon::RecordDot } else { Icon::StopSquare }, &flip(bx(px(rules::EDGE), 0, px(16.0), size.h)), 16.0 * scale, ink);
+        back.say(label, &flip(bx(px(37.0), 0, word + 2, size.h)), rules::BODY * scale, ink, Align::Left);
 
         if stage == Stage::Ready {
             for i in 0..2usize {
                 // two switches: colour and icon both say whether that sound will be in the video
                 let name = l(if i == 1 { S::Microphone } else { S::PcSound });
-                let (start, text) = (x, measure(name, 12.5 * scale, Face::Ui).w);
+                let (start, text) = (x, measure(name, rules::LABEL * scale, Face::Ui).w);
                 let id = PC_SOUND + i as i32;
                 cell(&mut x, text + px(46.0), id, if on[i] { c.ink } else { anim::blend(c.panel, c.raise, lit(id)) });
                 let colour = if on[i] { c.bg } else { c.muted };
                 back.draw(sound_icon(i, on[i]), &flip(bx(start + px(12.0), 0, px(16.0), size.h)), 16.0 * scale, colour);
-                back.say(name, &flip(bx(start + px(34.0), 0, text + 2, size.h)), 12.5 * scale, colour, Align::Left);
+                back.say(name, &flip(bx(start + px(34.0), 0, text + 2, size.h)), rules::LABEL * scale, colour, Align::Left);
                 if i == 1 {
                     divide(start);
                 }
@@ -210,13 +211,13 @@ impl RecordBar {
                 let chosen = self.lines == *each;
                 let id = LINES_1080 + i as i32;
                 // ink, so only Record is orange
-                let r = cell(&mut x, measure(&name_of(*each), 12.5 * scale, Face::Ui).w + px(22.0), id, if chosen { c.ink } else { anim::blend(c.panel, c.raise, lit(id)) });
-                back.say(&name_of(*each), &r, 12.5 * scale, if chosen { c.bg } else { c.ink }, Align::Centre);
+                let r = cell(&mut x, measure(&name_of(*each), rules::LABEL * scale, Face::Ui).w + px(22.0), id, if chosen { c.ink } else { anim::blend(c.panel, c.raise, lit(id)) });
+                back.say(&name_of(*each), &r, rules::LABEL * scale, if chosen { c.bg } else { c.ink }, Align::Centre);
             }
             if self.roomy {
                 let rest = size.w - x - px(HEIGHT) + 1;
                 let r = cell(&mut x, rest, NONE, c.panel);
-                back.say(&self.note(), &r, 12.0 * scale, c.muted, Align::Centre);
+                back.say(&self.note(), &r, rules::LABEL * scale, c.muted, Align::Centre);
             }
             let rest = size.w - x;
             let close = cell(&mut x, rest, CLOSE, anim::blend(c.panel, c.raise, lit(CLOSE)));
@@ -226,9 +227,9 @@ impl RecordBar {
             let s = self.seconds;
             let text = if s < 3600 { format!("{}:{:02}", s / 60, s % 60) } else { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) };
             if stage == Stage::Saving {
-                back.say(l(S::Saving), &time, 12.0 * scale, c.muted, Align::Centre);
+                back.say(l(S::Saving), &time, rules::LABEL * scale, c.muted, Align::Centre);
             } else {
-                back.write(&text, &time, 15.0 * scale, c.ink, Align::Centre, Face::Mono, false);
+                back.write(&text, &time, rules::BODY * scale, c.ink, Align::Centre, Face::Mono, false);
             }
             for i in 0..2usize {
                 if !self.sound {

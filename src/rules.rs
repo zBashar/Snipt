@@ -30,3 +30,6 @@ pub const GLIDE: f32 = 26.0; // the outline travelling from one thing to the nex
 pub const SWITCH: f32 = 20.0; // a switch going over, a chosen button filling
 pub const SCROLL: f32 = 14.0; // a list following the wheel
 pub const ZOOM: f32 = 16.0; // a pinned picture growing and shrinking
+
+/// From the edge of a window to what is in it.
+pub const EDGE: f32 = 16.0;

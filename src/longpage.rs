@@ -1,4 +1,5 @@
 //! Long pages: scroll the window under the selection, copy each step, and join the steps into one image.
+use crate::rules;
 use crate::anim::{self, Motion, Step, WM_FRAME};
 use crate::base::*;
 use crate::capture::*;
@@ -61,8 +62,8 @@ impl Progress {
         let (start, end) = if arabic { (Align::Right, Align::Left) } else { (Align::Left, Align::Right) };
         self.back.begin(None);
         self.back.fill(&all, INK);
-        self.back.say(&format!("{}  {}", l(S::Scrolling), REACHED.load(Relaxed)), &inside, 13.0 * self.scale, accent(), start);
-        self.back.say(l(S::StopScrolling), &inside, 13.0 * self.scale, PAPER, end);
+        self.back.say(&format!("{}  {}", l(S::Scrolling), REACHED.load(Relaxed)), &inside, rules::BODY * self.scale, accent(), start);
+        self.back.say(l(S::StopScrolling), &inside, rules::BODY * self.scale, PAPER, end);
         self.back.end();
         dirty(self.hwnd, None);
     }

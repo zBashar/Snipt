@@ -1,4 +1,5 @@
 //! The snips of the last week, newest first. Pictures come from the files already kept for pasting, so nothing extra stays in memory.
+use crate::rules;
 use crate::anim::{self, Level, Motion, Step, WM_FRAME};
 use crate::app;
 use crate::backdrop::shrink_to;
@@ -182,7 +183,7 @@ impl History {
         let ink = if down { c.accent_ink } else { c.ink };
         match icon {
             Some(icon) => self.back.draw(icon, &at, 16.0 * self.scale, ink),
-            None => self.back.say(words, &at, 12.5 * self.scale, ink, Align::Centre),
+            None => self.back.say(words, &at, rules::LABEL * self.scale, ink, Align::Centre),
         }
         if self.focus == id {
             self.back.frame(&at.grow(self.px(2.0)), c.accent, 1.max(self.px(2.0)));
@@ -242,7 +243,7 @@ impl History {
                 self.back.fill(&mark, INK);
                 self.back.draw(Icon::Play, &mark, 12.0 * scale, PAPER);
             }
-            self.back.say(&when_was(&snip.taken), &rect(at.left + self.px(8.0), at.top + thumb, at.right - self.px(8.0), at.bottom - 1), 11.0 * scale, if over { c.ink } else { c.muted }, start);
+            self.back.say(&when_was(&snip.taken), &rect(at.left + self.px(8.0), at.top + thumb, at.right - self.px(8.0), at.bottom - 1), rules::LABEL * scale, if over { c.ink } else { c.muted }, start);
             cells.push((at, id_of(i, 0)));
             if over {
                 about = l(S::Copy).to_string();
@@ -282,11 +283,11 @@ impl History {
         let top = (head - side) / 2;
         self.back.ground_in(self.glass.as_ref(), c.panel, &bx(0, 0, size.w, head));
         self.back.paper(&bx(0, 0, size.w, head), scale);
-        self.back.say(l(S::History), &self.flip(rect(self.px(14.0), 0, self.px(200.0), head)), 18.0 * scale, c.ink, start);
-        let mut x = size.w - self.px(14.0) - side;
+        self.back.say(l(S::History), &self.flip(rect(self.px(rules::EDGE), 0, self.px(200.0), head)), rules::HEADING * scale, c.ink, start);
+        let mut x = size.w - self.px(rules::EDGE) - side;
         self.button(bx(x, top, side, side), CLOSE, Some(Icon::Close), "");
         if !self.snips.is_empty() {
-            let wide = measure(l(S::Clear), 12.5 * scale, Face::Ui).w + self.px(20.0);
+            let wide = measure(l(S::Clear), rules::LABEL * scale, Face::Ui).w + self.px(20.0);
             x -= wide + self.px(6.0);
             self.button(bx(x, top, wide, side), CLEAR, None, l(S::Clear));
         }
@@ -300,15 +301,15 @@ impl History {
         }
 
         if self.snips.is_empty() {
-            self.back.say(l(S::HistoryEmpty), &bx(self.px(14.0), head + self.px(32.0), size.w - self.px(28.0), self.px(28.0)), 15.0 * scale, c.ink, Align::Centre);
+            self.back.say(l(S::HistoryEmpty), &bx(self.px(rules::EDGE), head + self.px(32.0), size.w - self.px(2.0 * rules::EDGE), self.px(2.0 * rules::EDGE)), rules::BODY * scale, c.ink, Align::Centre);
             let s = settings();
             let key = if s.replace_snipping_tool { "Win+Shift+S".to_string() } else if s.area_key != 0 { key_name(s.area_key) } else { key_name(s.widget_key) };
-            self.back.say(&fill(S::HistoryEmptyNote, &key), &bx(self.px(14.0), head + self.px(60.0), size.w - self.px(28.0), self.px(24.0)), 12.5 * scale, c.muted, Align::Centre);
+            self.back.say(&fill(S::HistoryEmptyNote, &key), &bx(self.px(rules::EDGE), head + self.px(60.0), size.w - self.px(2.0 * rules::EDGE), self.px(24.0)), rules::LABEL * scale, c.muted, Align::Centre);
         }
         self.back.ground_in(self.glass.as_ref(), c.panel, &foot);
         self.back.fill(&foot, c.bg);
         self.back.fill(&bx(0, foot.top - 1, size.w, 1), c.line);
-        self.back.say(&about, &rect(self.px(14.0), foot.top, size.w - self.px(14.0), foot.bottom), 11.5 * scale, c.ink, start);
+        self.back.say(&about, &rect(self.px(rules::EDGE), foot.top, size.w - self.px(rules::EDGE), foot.bottom), rules::LABEL * scale, c.ink, start);
         self.back.frame(&bx(0, 0, size.w, size.h), c.line, 1);
         self.back.end();
         self.fetch_thumbs();

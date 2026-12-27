@@ -1,4 +1,5 @@
 //! The small window the shortcut opens: six capture buttons, video, a delay, and the settings folded underneath.
+use crate::rules;
 use crate::anim::{self, Level, Motion, Step, WM_FRAME};
 use crate::app;
 use crate::base::*;
@@ -227,8 +228,8 @@ impl Widget {
     }
 
     fn pair(&mut self, area: Rect, first: &str, second: &str, second_on: bool, first_id: i32, second_id: i32) {
-        let a = measure(first, 12.5 * self.scale, Face::Ui).w + self.px(20.0);
-        let b = measure(second, 12.5 * self.scale, Face::Ui).w + self.px(20.0);
+        let a = measure(first, rules::LABEL * self.scale, Face::Ui).w + self.px(20.0);
+        let b = measure(second, rules::LABEL * self.scale, Face::Ui).w + self.px(20.0);
         self.button(bx(area.right - a - b + 1, area.top, a, area.h()), first, first_id, !second_on, Face::Ui);
         self.button(bx(area.right - b, area.top, b, area.h()), second, second_id, second_on, Face::Ui);
     }
@@ -260,19 +261,19 @@ impl Widget {
                 self.back.fill(&bx(1, *y, row.w() - 2, row.h()), anim::blend(c.clear, c.raise, lit));
             }
         }
-        self.back.fill(&bx(self.px(14.0), *y, row.w() - self.px(28.0), 1), c.soft);
-        let text = self.flip(rect(self.px(14.0), *y, row.right - self.px(24.0) - if control_width != 0 { control_width } else { self.px(44.0) }, row.bottom));
+        self.back.fill(&bx(self.px(rules::EDGE), *y, row.w() - self.px(2.0 * rules::EDGE), 1), c.soft);
+        let text = self.flip(rect(self.px(rules::EDGE), *y, row.right - self.px(24.0) - if control_width != 0 { control_width } else { self.px(44.0) }, row.bottom));
         let side = if settings().arabic { Align::Right } else { Align::Left };
         if let Some(note) = note {
-            self.back.say(l(label), &rect(text.left, *y + self.px(5.0), text.right, *y + self.px(25.0)), 13.0 * self.scale, c.ink, side);
-            self.back.say(note, &rect(text.left, *y + self.px(23.0), text.right, *y + self.px(41.0)), 11.0 * self.scale, c.muted, side);
+            self.back.say(l(label), &rect(text.left, *y + self.px(5.0), text.right, *y + self.px(25.0)), rules::BODY * self.scale, c.ink, side);
+            self.back.say(note, &rect(text.left, *y + self.px(23.0), text.right, *y + self.px(41.0)), rules::LABEL * self.scale, c.muted, side);
         } else {
-            self.back.say(l(label), &text, 13.0 * self.scale, c.ink, side);
+            self.back.say(l(label), &text, rules::BODY * self.scale, c.ink, side);
         }
         if id != NONE {
             self.zones.push((row, id)); // the whole row works, not just the switch
         }
-        let control = rect(self.px(14.0), *y + self.px(8.0), row.right - self.px(14.0), row.bottom - self.px(8.0));
+        let control = rect(self.px(rules::EDGE), *y + self.px(8.0), row.right - self.px(rules::EDGE), row.bottom - self.px(8.0));
         *y += self.px(ROW);
         control
     }
@@ -304,11 +305,11 @@ impl Widget {
         self.back.paper(&bx(0, 0, size.w, header), scale);
         let mark_height = (17.0 * scale).round();
         let mark_width = 152.0 * mark_height / 32.0;
-        self.back.wordmark(if arabic { size.w as f32 - 14.0 * scale - mark_width } else { 14.0 * scale }, ((header as f32 - mark_height) / 2.0).round(), mark_height, c.ink);
+        self.back.wordmark(if arabic { size.w as f32 - rules::EDGE * scale - mark_width } else { rules::EDGE * scale }, ((header as f32 - mark_height) / 2.0).round(), mark_height, c.ink);
         let side = self.px(30.0);
         let top = (header - side) / 2;
         let gap = self.px(6.0);
-        let mut x = size.w - self.px(14.0) - side;
+        let mut x = size.w - self.px(rules::EDGE) - side;
         self.icon_button(bx(x, top, side, side), Icon::Close, CLOSE, false);
         x -= side + gap;
         self.icon_button(bx(x, top, side, side), Icon::Sliders, GEAR, self.open);
@@ -343,7 +344,7 @@ impl Widget {
             self.back.fill(&icon, anim::blend(c.ink, c.accent, over));
             self.back.fill(&icon.grow(-1), anim::blend(tile.tint.fill(), c.accent, over));
             self.back.draw(tile.icon, &icon, 16.0 * scale, anim::blend(tile.tint.line(), c.accent_ink, over));
-            self.back.write(l(tile.name), &self.flip(rect(cell.left + self.px(44.0), y, cell.right - self.px(4.0), y + tile_height)), 12.0 * scale, if lit { c.accent_ink } else { c.ink }, start, Face::Ui, true);
+            self.back.write(l(tile.name), &self.flip(rect(cell.left + self.px(44.0), y, cell.right - self.px(4.0), y + tile_height)), rules::LABEL * scale, if lit { c.accent_ink } else { c.ink }, start, Face::Ui, true);
             if column != 0 {
                 self.back.fill(&self.flip(bx(left, y, 1, tile_height)), c.line);
             }
@@ -373,18 +374,18 @@ impl Widget {
             const LINES: [i32; 3] = [1080, 1440, 2160];
             let using = crate::video::video_lines(&self.screen);
             let names = LINES.map(|n| format!("{n}p"));
-            let widths = [0, 1, 2].map(|i| measure(&names[i], 12.5 * scale, Face::Ui).w + self.px(16.0));
+            let widths = [0, 1, 2].map(|i| measure(&names[i], rules::LABEL * scale, Face::Ui).w + self.px(16.0));
             let total = widths.iter().sum::<i32>() - 2;
             let height = self.px(26.0);
-            let mut left = size.w - self.px(14.0) - total;
-            self.back.say(l(if rolling { S::StopRecording } else { S::RecordVideo }), &self.flip(rect(self.px(46.0), y + self.px(6.0), left - self.px(6.0), y + self.px(27.0))), 12.5 * scale, if chosen { c.accent_ink } else { c.ink }, start);
-            self.back.say(if settings().replace_snipping_tool { "Win+Shift+R" } else { "MP4, 60 fps" }, &self.flip(rect(self.px(46.0), y + self.px(25.0), left - self.px(6.0), y + self.px(43.0))), 11.0 * scale, if chosen { c.accent_ink } else { c.muted }, start);
+            let mut left = size.w - self.px(rules::EDGE) - total;
+            self.back.say(l(if rolling { S::StopRecording } else { S::RecordVideo }), &self.flip(rect(self.px(46.0), y + self.px(6.0), left - self.px(6.0), y + self.px(27.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.ink }, start);
+            self.back.say(if settings().replace_snipping_tool { "Win+Shift+R" } else { "MP4, 60 fps" }, &self.flip(rect(self.px(46.0), y + self.px(25.0), left - self.px(6.0), y + self.px(43.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.muted }, start);
             for i in 0..3 {
                 let cell = bx(left, y + (video_height - height) / 2, widths[i], height);
                 self.button(cell, &names[i], LINES_FIRST + i as i32, using == LINES[i], Face::Ui);
                 if chosen && using == LINES[i] {
                     self.back.fill(&self.flip(cell), c.ink); // orange on orange would not show
-                    self.back.say(&names[i], &self.flip(cell).grow(-self.px(4.0)), 12.5 * scale, if luminance(c.ink) > 0.5 { 0xFF070707 } else { 0xFFF2F2EE }, Align::Centre);
+                    self.back.say(&names[i], &self.flip(cell).grow(-self.px(4.0)), rules::LABEL * scale, if luminance(c.ink) > 0.5 { 0xFF070707 } else { 0xFFF2F2EE }, Align::Centre);
                 }
                 left += widths[i] - 1;
             }
@@ -415,19 +416,19 @@ impl Widget {
             }
             let help_height = self.px(HELP);
             self.back.fill(&bx(1, y, size.w - 2, help_height - 1), c.bg);
-            self.back.write(l(help), &rect(self.px(14.0), y, size.w - self.px(14.0), y + help_height - 1), 11.5 * scale, c.ink, start, Face::Ui, true);
+            self.back.write(l(help), &rect(self.px(rules::EDGE), y, size.w - self.px(rules::EDGE), y + help_height - 1), rules::LABEL * scale, c.ink, start, Face::Ui, true);
             y += help_height;
             self.back.fill(&bx(0, y - 1, size.w, 1), c.line);
         }
 
         // Delay
         let delay_height = self.px(DELAY);
-        self.back.say(l(S::Delay), &self.flip(rect(self.px(14.0), y + self.px(5.0), self.px(140.0), y + self.px(26.0))), 13.0 * scale, c.ink, start);
-        self.back.say(l(S::DelayNote), &self.flip(rect(self.px(14.0), y + self.px(24.0), size.w - self.px(150.0), y + self.px(42.0))), 11.0 * scale, c.muted, start);
-        let none = measure(l(S::Now), 12.5 * scale, Face::Ui).w + self.px(20.0);
+        self.back.say(l(S::Delay), &self.flip(rect(self.px(rules::EDGE), y + self.px(5.0), self.px(140.0), y + self.px(26.0))), rules::BODY * scale, c.ink, start);
+        self.back.say(l(S::DelayNote), &self.flip(rect(self.px(rules::EDGE), y + self.px(24.0), size.w - self.px(150.0), y + self.px(42.0))), rules::LABEL * scale, c.muted, start);
+        let none = measure(l(S::Now), rules::LABEL * scale, Face::Ui).w + self.px(20.0);
         let each = self.px(40.0);
         let h = self.px(26.0);
-        let left = size.w - self.px(14.0) - none - 2 * each + 2;
+        let left = size.w - self.px(rules::EDGE) - none - 2 * each + 2;
         let by = y + (delay_height - h) / 2;
         self.button(bx(left, by, none, h), l(S::Now), DELAY_FIRST, self.delay == 0, Face::Ui);
         self.button(bx(left + none - 1, by, each, h), if arabic { "3 ث" } else { "3 s" }, DELAY_FIRST + 1, self.delay == 3, Face::Ui);
@@ -444,16 +445,16 @@ impl Widget {
                 let a = self.row(&mut y, label, trouble(value), NONE, 0);
                 let now = self.recording == id;
                 let text = if now { l(S::PressKeys).to_string() } else { key_name(value) };
-                let width = self.px(96.0).max(measure(&text, 12.5 * scale, Face::Ui).w + self.px(20.0));
+                let width = self.px(96.0).max(measure(&text, rules::LABEL * scale, Face::Ui).w + self.px(20.0));
                 self.button(bx(a.right - width, a.top, width, a.h()), &text, id, now, if !now && value != 0 { Face::Mono } else { Face::Ui });
             }
             let a = self.row(&mut y, S::AfterSelecting, Some(l(if s.copy_right_away { S::CtrlTools } else { S::CtrlCopies })), NONE, 0);
             self.pair(a, l(S::CopyNow), l(S::ShowTools), !s.copy_right_away, AFTER_COPY, AFTER_TOOLS);
             let a = self.row(&mut y, S::SaveAs, Some(l(S::SaveAsNote)), NONE, 0);
             self.pair(a, "PNG", "JPG", s.jpg, PNG, JPG);
-            let change = measure(l(S::Change), 12.5 * scale, Face::Ui).w + self.px(24.0);
+            let change = measure(l(S::Change), rules::LABEL * scale, Face::Ui).w + self.px(24.0);
             let mut name: &str = &s.folder; // drop leading folders until it fits: the end of a path says the most
-            while measure(name, 11.0 * scale, Face::Ui).w > size.w - change - self.px(38.0) {
+            while measure(name, rules::LABEL * scale, Face::Ui).w > size.w - change - self.px(38.0) {
                 let begins = name.find(|ch| ch != '\\').unwrap_or(name.len());
                 let Some(slash) = name[begins..].find('\\') else { break };
                 name = &name[begins + slash + 1..];
@@ -462,14 +463,14 @@ impl Widget {
             self.button(bx(a.right - change, a.top, change, a.h()), l(S::Change), FOLDER, false, Face::Ui);
             // two separate switches: each is lit while its shortcut exists
             let a = self.row(&mut y, S::AddShortcut, None, NONE, 0);
-            let one = measure(l(S::StartMenu), 12.5 * scale, Face::Ui).w + self.px(20.0);
-            let two = measure(l(S::Desktop), 12.5 * scale, Face::Ui).w + self.px(20.0);
+            let one = measure(l(S::StartMenu), rules::LABEL * scale, Face::Ui).w + self.px(20.0);
+            let two = measure(l(S::Desktop), rules::LABEL * scale, Face::Ui).w + self.px(20.0);
             self.button(bx(a.right - one - two + 1, a.top, one, a.h()), l(S::StartMenu), START_LINK, has_shortcut(Place::StartMenu), Face::Ui);
             self.button(bx(a.right - two, a.top, two, a.h()), l(S::Desktop), DESKTOP_LINK, has_shortcut(Place::Desktop), Face::Ui);
             let ready = app::update_is_ready();
             let news = app::update_note();
             let act = l(if ready { S::Restart } else { S::CheckNow });
-            let act_width = measure(act, 12.5 * scale, Face::Ui).w + self.px(20.0);
+            let act_width = measure(act, rules::LABEL * scale, Face::Ui).w + self.px(20.0);
             let a = self.row(&mut y, S::AutoUpdate, Some(&news), AUTO_UPDATE, self.px(52.0) + act_width);
             self.toggle(a, s.auto_update, AUTO_UPDATE);
             self.button(bx(a.right - self.px(44.0) - self.px(8.0) - act_width, a.top, act_width, a.h()), act, CHECK_UPDATE, ready, Face::Ui);
@@ -480,14 +481,14 @@ impl Widget {
             let a = self.row(&mut y, S::Glass, Some(l(S::GlassNote)), GLASS, 0);
             self.toggle(a, s.glass, GLASS);
             // quiet: one row at the very end, nothing that pops up or reminds
-            let donate = measure(l(S::Donate), 12.5 * scale, Face::Ui).w + self.px(24.0);
+            let donate = measure(l(S::Donate), rules::LABEL * scale, Face::Ui).w + self.px(24.0);
             let a = self.row(&mut y, S::Support, Some(l(S::SupportNote)), NONE, donate);
             self.button(bx(a.right - donate, a.top, donate, a.h()), l(S::Donate), DONATE, false, Face::Ui);
             // Quit
             let quit = bx(0, y, size.w, size.h - y);
             let over = self.lit(QUIT).max(if self.focus == QUIT { 1.0 } else { 0.0 });
             self.back.fill(&quit, anim::blend(c.strong, c.accent, over));
-            self.back.say(l(S::Quit), &quit, 13.0 * scale, anim::blend(c.on_strong, c.accent_ink, over), Align::Centre);
+            self.back.say(l(S::Quit), &quit, rules::BODY * scale, anim::blend(c.on_strong, c.accent_ink, over), Align::Centre);
             self.zones.push((quit, QUIT));
         }
         self.back.frame(&bx(0, 0, size.w, size.h), c.line, 1);

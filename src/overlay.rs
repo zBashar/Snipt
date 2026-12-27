@@ -1,4 +1,5 @@
 //! The frozen screen the user selects and marks up on.
+use crate::rules;
 use crate::anim::{self, Level, Motion, Step, WM_FRAME};
 use crate::backdrop::{Backdrop, mount, shrink_to};
 use crate::base::*;
@@ -1863,7 +1864,7 @@ impl Overlay {
             cell = self.px(36.0);
             gap = self.px(6.0);
             margin = self.px(8.0);
-            copy_width = measure(l(S::Copy), 13.0 * self.scale, Face::Ui).w + self.px(16.0 + 8.0 + 28.0);
+            copy_width = measure(l(S::Copy), rules::BODY * self.scale, Face::Ui).w + self.px(16.0 + 8.0 + 28.0);
             total = (cell - 1) * (if self.picture { 18 } else { 19 }) + 3 + gap * 3 + copy_width;
             if total <= b.w() - 2 * margin {
                 break;
@@ -1963,7 +1964,7 @@ impl Overlay {
         let height = self.px(24.0);
         let word = self.badge_word();
         if !word.is_empty() {
-            width += measure(&word, 12.0 * self.scale, Face::Ui).w + self.px(10.0);
+            width += measure(&word, rules::LABEL * self.scale, Face::Ui).w + self.px(10.0);
         }
         let b = self.screen_of(point(lit.left, lit.top)).bounds;
         let x = lit.left.clamp(b.left, b.left.max(b.right - width));
@@ -1988,7 +1989,7 @@ impl Overlay {
 
     fn tip_box(&self) -> Rect {
         let i = &self.items[self.tip as usize];
-        let width = measure(l(i.name), 12.0 * self.scale, Face::Ui).w + measure(i.key, 12.0 * self.scale, Face::Mono).w + self.px(30.0);
+        let width = measure(l(i.name), rules::LABEL * self.scale, Face::Ui).w + measure(i.key, rules::LABEL * self.scale, Face::Mono).w + self.px(30.0);
         let height = self.px(26.0);
         let b = self.screen_of(point(i.r.left, i.r.top)).bounds;
         let x = ((i.r.left + i.r.right - width) / 2).clamp(b.left + self.px(4.0), (b.left + self.px(4.0)).max(b.right - width - self.px(4.0)));
@@ -2023,7 +2024,7 @@ impl Overlay {
     fn hint_box(&self) -> Rect {
         let b = self.screen_of(self.mouse).bounds;
         let more = self.hint_more();
-        let width = measure(self.hint_text(), 14.0 * self.scale, Face::Ui).w.max(if more.is_empty() { 0 } else { measure(&more, 12.0 * self.scale, Face::Ui).w }) + self.px(36.0);
+        let width = measure(self.hint_text(), rules::BODY * self.scale, Face::Ui).w.max(if more.is_empty() { 0 } else { measure(&more, rules::LABEL * self.scale, Face::Ui).w }) + self.px(36.0);
         bx((b.left + b.right - width) / 2, b.bottom - self.px(150.0), width, self.px(if more.is_empty() { 42.0 } else { 62.0 }))
     }
 
@@ -2098,10 +2099,10 @@ impl Overlay {
                 let word = self.badge_word();
                 if !word.is_empty() {
                     let inside = rect(badge.left + self.px(10.0), badge.top, badge.right - self.px(10.0), badge.bottom);
-                    self.back.write(&dimensions, &inside, 13.0 * self.scale, accent(), Align::Left, Face::Mono, false);
-                    self.back.say(&word, &inside, 12.0 * self.scale, PAPER, Align::Right);
+                    self.back.write(&dimensions, &inside, rules::BODY * self.scale, accent(), Align::Left, Face::Mono, false);
+                    self.back.say(&word, &inside, rules::LABEL * self.scale, PAPER, Align::Right);
                 } else {
-                    self.back.write(&dimensions, &badge, 13.0 * self.scale, accent(), Align::Centre, Face::Mono, false);
+                    self.back.write(&dimensions, &badge, rules::BODY * self.scale, accent(), Align::Centre, Face::Mono, false);
                 }
             }
         }
@@ -2116,9 +2117,9 @@ impl Overlay {
                 self.back.fill(&b, plate());
                 self.back.frame(&b, INK, 1);
                 let more = self.hint_more();
-                self.back.say(self.hint_text(), &rect(b.left, b.top, b.right, if more.is_empty() { b.bottom } else { b.top + self.px(37.0) }), 14.0 * self.scale, c.ink, Align::Centre);
+                self.back.say(self.hint_text(), &rect(b.left, b.top, b.right, if more.is_empty() { b.bottom } else { b.top + self.px(37.0) }), rules::BODY * self.scale, c.ink, Align::Centre);
                 if !more.is_empty() {
-                    self.back.say(&more, &rect(b.left, b.top + self.px(31.0), b.right, b.bottom - self.px(4.0)), 12.0 * self.scale, c.muted, Align::Centre);
+                    self.back.say(&more, &rect(b.left, b.top + self.px(31.0), b.right, b.bottom - self.px(4.0)), rules::LABEL * self.scale, c.muted, Align::Centre);
                 }
             }
         }
@@ -2209,14 +2210,14 @@ impl Overlay {
         let chip = bx(strip.left + self.px(7.0), strip.top + (strip.h() - self.px(12.0)) / 2, self.px(12.0), self.px(12.0));
         self.back.fill(&chip, c.ink);
         self.back.fill(&chip.grow(-1), pixel);
-        self.back.write(&format!("#{:06X}", pixel & 0xFFFFFF), &rect(chip.right + self.px(6.0), strip.top, strip.right, strip.bottom), 12.0 * self.scale, c.ink, Align::Left, Face::Mono, false);
+        self.back.write(&format!("#{:06X}", pixel & 0xFFFFFF), &rect(chip.right + self.px(6.0), strip.top, strip.right, strip.bottom), rules::LABEL * self.scale, c.ink, Align::Left, Face::Mono, false);
         if self.stage != Stage::Hover {
             return;
         }
         let key = bx(strip.right - self.px(23.0), strip.top + (strip.h() - self.px(17.0)) / 2, self.px(17.0), self.px(17.0)); // press C to copy it
         self.back.draw_stroked(Icon::Copy, &bx(key.left - self.px(19.0), strip.top, self.px(16.0), strip.h()), 12.0 * self.scale, c.muted, 2.0);
         self.back.frame(&key, c.muted, 1);
-        self.back.write("C", &key, 11.0 * self.scale, c.ink, Align::Centre, Face::Mono, false);
+        self.back.write("C", &key, rules::LABEL * self.scale, c.ink, Align::Centre, Face::Mono, false);
     }
 
     /// The theme or the glass changed while this is open.
@@ -2351,7 +2352,7 @@ impl Overlay {
                 }
                 continue;
             }
-            let width = measure(l(S::Copy), 13.0 * self.scale, Face::Ui).w;
+            let width = measure(l(S::Copy), rules::BODY * self.scale, Face::Ui).w;
             let start = (item.r.left + item.r.right - width - self.px(24.0)) / 2;
             let mut glyph = bx(start, item.r.top, self.px(16.0), item.r.h());
             let mut word = bx(start + self.px(24.0), item.r.top, width + 2, item.r.h());
@@ -2360,7 +2361,7 @@ impl Overlay {
                 glyph = bx(start + width + self.px(8.0), item.r.top, self.px(16.0), item.r.h());
             }
             self.back.draw(item.icon, &glyph, 16.0 * self.scale, ink);
-            self.back.say(l(S::Copy), &word, 13.0 * self.scale, ink, Align::Left);
+            self.back.say(l(S::Copy), &word, rules::BODY * self.scale, ink, Align::Left);
         }
         if arriving {
             unsafe {
@@ -2375,8 +2376,8 @@ impl Overlay {
             let arabic = settings().arabic;
             self.back.fill(&b, INK);
             let inside = rect(b.left + self.px(10.0), b.top, b.right - self.px(10.0), b.bottom);
-            self.back.say(l(item.name), &inside, 12.0 * self.scale, PAPER, if arabic { Align::Right } else { Align::Left });
-            self.back.write(item.key, &inside, 12.0 * self.scale, accent(), if arabic { Align::Left } else { Align::Right }, Face::Mono, false);
+            self.back.say(l(item.name), &inside, rules::LABEL * self.scale, PAPER, if arabic { Align::Right } else { Align::Left });
+            self.back.write(item.key, &inside, rules::LABEL * self.scale, accent(), if arabic { Align::Left } else { Align::Right }, Face::Mono, false);
         }
     }
 
