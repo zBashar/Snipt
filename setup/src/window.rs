@@ -49,6 +49,11 @@ struct State {
     tick: f32,
     on_second: f32,
     second_tick: f32,
+    /// The button is held down, and how far it has gone in.
+    held: bool,
+    press: f32,
+    /// Windows' "Animation effects" are on. Off: things fade and change colour, nothing moves or changes size.
+    moves: bool,
     /// When the work began, for the line that runs while it lasts.
     began: std::time::Instant,
 }
@@ -67,13 +72,14 @@ impl State {
                 moving = true;
             }
         };
-        glide(&mut self.opened, 1.0, 0.16);
-        glide(&mut self.arrived, 1.0, 0.14);
-        glide(&mut self.on_button, (self.under_mouse == 1) as u8 as f32, 0.22);
-        glide(&mut self.on_box, (self.under_mouse == 2) as u8 as f32, 0.22);
-        glide(&mut self.tick, self.ticked as u8 as f32, 0.2);
-        glide(&mut self.on_second, (self.under_mouse == 3) as u8 as f32, 0.22);
-        glide(&mut self.second_tick, self.in_place as u8 as f32, 0.2);
+        glide(&mut self.opened, 1.0, rule::ARRIVE);
+        glide(&mut self.arrived, 1.0, rule::ARRIVE);
+        glide(&mut self.on_button, (self.under_mouse == 1) as u8 as f32, rule::HOVER);
+        glide(&mut self.on_box, (self.under_mouse == 2) as u8 as f32, rule::HOVER);
+        glide(&mut self.tick, self.ticked as u8 as f32, rule::ARRIVE);
+        glide(&mut self.on_second, (self.under_mouse == 3) as u8 as f32, rule::HOVER);
+        glide(&mut self.second_tick, self.in_place as u8 as f32, rule::ARRIVE);
+        glide(&mut self.press, self.held as u8 as f32, rule::PRESS);
         moving
     }
 }
@@ -86,10 +92,66 @@ fn animate(hwnd: HWND) {
 thread_local! { static STATE: RefCell<Option<State>> = const { RefCell::new(None) }; }
 const WM_DONE: u32 = WM_APP + 1;
 const WM_MOUSELEAVE: u32 = 0x02A3;
-const WIDE: i32 = 460;
+/// Every measure of the window, in one place, in units of a screen at 100%. Gaps come only from the steps of
+/// Microsoft's Fluent 2 (2, 4, 6, 8, 10, 12, 16, 20, 24, 28, 32, 40, 48), corners and text sizes from the same pages.
+mod rule {
+    pub const WIDE: i32 = 460;
+    /// From the window's edge to what is in it.
+    pub const EDGE: i32 = 32;
+    pub const ICON: i32 = 56;
+    /// Between the icon and the name beside it.
+    pub const BESIDE: i32 = 16;
+    /// The name sits this far below the icon's top, so that name and version stand in the icon's middle.
+    pub const NAME_DOWN: i32 = 4;
+    pub const NAME_TO_VERSION: i32 = 4;
+    /// Between the head and the words, and between the last box and the button.
+    pub const PART: i32 = 24;
+    /// Between the words and the first box.
+    pub const WORDS_TO_BOX: i32 = 16;
+    pub const BOX_ROW: i32 = 28;
+    pub const BETWEEN_ROWS: i32 = 4;
+    pub const BOX: i32 = 20;
+    pub const BOX_TO_LABEL: i32 = 8;
+    pub const BUTTON: (i32, i32) = (160, 40);
+    pub const TRACK: i32 = 4;
+    /// Corners: buttons and boxes 4, the thin line 2.
+    pub const CORNER: i32 = 4;
+    pub const CORNER_SMALL: i32 = 2;
+    /// Text as size and the height of its line: the name, the words and labels, the small print.
+    pub const TITLE: (i32, i32) = (20, 26);
+    pub const BODY: (i32, i32) = (14, 20);
+    pub const SMALL: (i32, i32) = (12, 16);
+    pub const REGULAR: i32 = 400;
+    pub const SEMIBOLD: i32 = 600;
+    /// The words take two lines, three when something failed and has to be told.
+    pub const LINES: i32 = 2;
+    /// Motion. A frame is 15 ms and every moving thing goes this share of its remaining way per frame, so it is
+    /// quick first and soft at the end: 0.3 arrives in about 230 ms, 0.4 in about 160 ms.
+    pub const ARRIVE: f32 = 0.3;
+    pub const HOVER: f32 = 0.4;
+    pub const PRESS: f32 = 0.45;
+    /// A stage arrives from this size, and a pressed button goes down to this one.
+    pub const FROM: f32 = 0.95;
+    pub const PRESSED: f32 = 0.97;
+    /// The piece on the line while it works: once across in this many milliseconds, at an even pace.
+    pub const ACROSS: u128 = 1200;
+}
+use rule::WIDE;
+
+/// Where the parts stand, from the top down.
+fn head_bottom() -> i32 {
+    rule::EDGE + rule::ICON
+}
+fn words_top() -> i32 {
+    head_bottom() + rule::PART
+}
+fn row_top(row: i32) -> i32 {
+    words_top() + rule::LINES * rule::BODY.1 + rule::WORDS_TO_BOX + row * (rule::BOX_ROW + rule::BETWEEN_ROWS)
+}
 /// A program with a second box gets the room for it.
 fn high() -> i32 {
-    if about("default").is_empty() { 280 } else { 312 }
+    let rows = if about("default").is_empty() { 1 } else { 2 };
+    row_top(rows) - rule::BETWEEN_ROWS + rule::PART + rule::BUTTON.1 + rule::EDGE
 }
 
 fn number(key: PCWSTR, value: PCWSTR) -> Option<u32> {
@@ -140,16 +202,16 @@ fn place(hwnd: HWND, s: &State, x: i32, y: i32, w: i32, h: i32) -> RECT {
 }
 
 fn button_place(hwnd: HWND, s: &State) -> RECT {
-    place(hwnd, s, WIDE - 32 - 150, high() - 32 - 40, 150, 40)
+    place(hwnd, s, WIDE - rule::EDGE - rule::BUTTON.0, high() - rule::EDGE - rule::BUTTON.1, rule::BUTTON.0, rule::BUTTON.1)
 }
 
 fn box_place(hwnd: HWND, s: &State) -> RECT {
-    place(hwnd, s, 32, 172, 300, 28)
+    place(hwnd, s, rule::EDGE, row_top(0), WIDE - 2 * rule::EDGE, rule::BOX_ROW)
 }
 
 /// The second box sits a row lower.
 fn second_place(hwnd: HWND, s: &State) -> RECT {
-    place(hwnd, s, 32, 204, WIDE - 64, 28)
+    place(hwnd, s, rule::EDGE, row_top(1), WIDE - 2 * rule::EDGE, rule::BOX_ROW)
 }
 
 /// Only at a first installing: later the program's own settings hold this choice, and an update leaves it alone.
@@ -181,23 +243,23 @@ fn paint(hwnd: HWND, s: &State) {
         let picture = CreateCompatibleBitmap(screen, all.right, all.bottom);
         let before = SelectObject(dc, picture.into());
         let dpi = GetDpiForWindow(hwnd).max(96) as i32;
-        let (back, ink, quiet, line) = if s.dark { (0x1f1f1f, 0xf3f3f3, 0xa6a6a6, 0x5a5a5a) } else { (0xf6f6f6, 0x1b1b1b, 0x5f5f5f, 0x8a8a8a) };
+        // Words stand at least 4.5 to 1 against the window, the red of a failure too.
+        let (back, ink, quiet, line, failed) = if s.dark { (0x1f1f1f, 0xf3f3f3, 0xa6a6a6, 0x7a7a7a, 0xff8f80) } else { (0xf6f6f6, 0x1b1b1b, 0x5f5f5f, 0x8a8a8a, 0xb3261e) };
         // The words of a stage come in from a little below, out of the colour of the window.
         let part = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u32;
         let come = |rgb: u32| mix(back, rgb, part(s.arrived));
-        let drop = ((1.0 - s.arrived) * 12.0 * dpi as f32 / 96.0) as i32;
-        let lower = |r: RECT| RECT { top: r.top + drop, bottom: r.bottom + drop, ..r };
         let fill = |r: &RECT, rgb: u32, edge: u32, round: i32| {
             let (brush, pen) = (CreateSolidBrush(colour(rgb)), CreatePen(PS_SOLID, dpi / 96, colour(edge)));
             let (b, p) = (SelectObject(dc, brush.into()), SelectObject(dc, pen.into()));
-            _ = RoundRect(dc, r.left, r.top, r.right, r.bottom, round * dpi / 96, round * dpi / 96);
+            // Windows wants the width of the corner's whole curve, which is twice its radius.
+            _ = RoundRect(dc, r.left, r.top, r.right, r.bottom, 2 * round * dpi / 96, 2 * round * dpi / 96);
             SelectObject(dc, b);
             SelectObject(dc, p);
             _ = DeleteObject(brush.into());
             _ = DeleteObject(pen.into());
         };
-        let write = |text: &str, r: RECT, size: i32, weight: i32, rgb: u32, how: DRAW_TEXT_FORMAT| {
-            let font = CreateFontW(-size * dpi / 96, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
+        let write = |text: &str, r: RECT, size: (i32, i32), weight: i32, rgb: u32, how: DRAW_TEXT_FORMAT| {
+            let font = CreateFontW(-size.0 * dpi / 96, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
             let old = SelectObject(dc, font.into());
             SetTextColor(dc, colour(rgb));
             SetBkMode(dc, TRANSPARENT);
@@ -209,21 +271,24 @@ fn paint(hwnd: HWND, s: &State) {
             _ = DeleteObject(font.into());
         };
         fill(&RECT { left: -2, top: -2, right: all.right + 2, bottom: all.bottom + 2 }, back, back, 0);
-        let icon = place(hwnd, s, 32, 32, 56, 56);
+        let icon = place(hwnd, s, rule::EDGE, rule::EDGE, rule::ICON, rule::ICON);
         let module = GetModuleHandleW(None).unwrap_or_default();
         if let Ok(image) = LoadImageW(Some(module.into()), PCWSTR(1 as _), IMAGE_ICON, icon.right - icon.left, icon.bottom - icon.top, LR_DEFAULTCOLOR) {
             _ = DrawIconEx(dc, icon.left, icon.top, HICON(image.0), icon.right - icon.left, icon.bottom - icon.top, 0, None, DI_NORMAL);
             _ = DestroyIcon(HICON(image.0));
         }
-        write(name(), place(hwnd, s, 108, 30, 320, 36), 26, 600, ink, DT_SINGLELINE);
-        write(&format!("{} \u{202a}{}\u{202c}", words(s, "Version", "الإصدار"), crate::VERSION), place(hwnd, s, 108, 66, 320, 22), 14, 400, quiet, DT_SINGLELINE);
-        write(&body_text(s), lower(place(hwnd, s, 32, 112, WIDE - 64, 56)), 15, 400, come(if s.stage == Stage::Failed { 0xd84a3a } else { ink }), DT_WORDBREAK);
+        let beside = rule::EDGE + rule::ICON + rule::BESIDE;
+        let name_top = rule::EDGE + rule::NAME_DOWN;
+        write(name(), place(hwnd, s, beside, name_top, WIDE - beside - rule::EDGE, rule::TITLE.1), rule::TITLE, rule::SEMIBOLD, ink, DT_SINGLELINE | DT_VCENTER);
+        let version = format!("{} \u{202a}{}\u{202c}", words(s, "Version", "الإصدار"), crate::VERSION);
+        write(&version, place(hwnd, s, beside, name_top + rule::TITLE.1 + rule::NAME_TO_VERSION, WIDE - beside - rule::EDGE, rule::SMALL.1), rule::SMALL, rule::REGULAR, quiet, DT_SINGLELINE | DT_VCENTER);
+        let lines = if s.stage == Stage::Failed { rule::LINES + 1 } else { rule::LINES };
+        write(&body_text(s), place(hwnd, s, rule::EDGE, words_top(), WIDE - 2 * rule::EDGE, lines * rule::BODY.1), rule::BODY, rule::REGULAR, come(if s.stage == Stage::Failed { failed } else { ink }), DT_WORDBREAK);
         // A box with its words: the edge darkens under the mouse, and the tick draws itself.
         let tick_box = |row: RECT, y: i32, text: &str, over: f32, tick: f32| {
-            let row = lower(row);
-            let square = lower(place(hwnd, s, 32, y + 4, 20, 20));
+            let square = place(hwnd, s, rule::EDGE, y + (rule::BOX_ROW - rule::BOX) / 2, rule::BOX, rule::BOX);
             let edge = mix(mix(line, ink, part(over)), s.accent, part(tick));
-            fill(&square, come(mix(back, s.accent, part(tick))), come(edge), 6);
+            fill(&square, come(mix(back, s.accent, part(tick))), come(edge), rule::CORNER);
             if tick > 0.02 {
                 // The tick is drawn as far as it has come: first the short stroke down, then the long one up.
                 let pen = CreatePen(PS_SOLID, 2 * dpi / 96, colour(on(s.accent)));
@@ -241,37 +306,55 @@ fn paint(hwnd: HWND, s: &State) {
                 SelectObject(dc, old);
                 _ = DeleteObject(pen.into());
             }
-            let label = place(hwnd, s, 62, y, WIDE - 94, 28);
-            write(text, RECT { top: row.top, bottom: row.bottom, ..label }, 15, 400, come(ink), DT_SINGLELINE | DT_VCENTER);
+            let from = rule::EDGE + rule::BOX + rule::BOX_TO_LABEL;
+            let label = place(hwnd, s, from, y, WIDE - from - rule::EDGE, rule::BOX_ROW);
+            write(text, RECT { top: row.top, bottom: row.bottom, ..label }, rule::BODY, rule::REGULAR, come(ink), DT_SINGLELINE | DT_VCENTER);
         };
         if has_box(s) {
-            tick_box(box_place(hwnd, s), 172, &box_text(s), s.on_box, s.tick);
+            tick_box(box_place(hwnd, s), row_top(0), &box_text(s), s.on_box, s.tick);
         }
         if has_second(s) {
-            tick_box(second_place(hwnd, s), 204, &second_text(s), s.on_second, s.second_tick);
+            tick_box(second_place(hwnd, s), row_top(1), &second_text(s), s.on_second, s.second_tick);
         }
         if s.stage != Stage::Working {
-            // The button grows a little and changes its shade under the mouse.
-            let mut button = lower(button_place(hwnd, s));
-            let grow = (s.on_button * 2.0 * dpi as f32 / 96.0).round() as i32;
-            button = RECT { left: button.left - grow, top: button.top - grow, right: button.right + grow, bottom: button.bottom + grow };
-            let shade = come(mix(s.accent, if s.dark { 0xffffff } else { 0x000000 }, (s.on_button * 30.0) as u32));
-            fill(&button, shade, shade, 12);
-            write(&button_text(s), button, 15, 600, mix(shade, on(s.accent), part(s.arrived)), DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+            // The button changes its shade under the mouse and goes in a little while it is held.
+            let mut button = button_place(hwnd, s);
+            if s.moves {
+                let (w, h) = ((button.right - button.left) as f32, (button.bottom - button.top) as f32);
+                let (dx, dy) = ((w * (1.0 - rule::PRESSED) * s.press / 2.0).round() as i32, (h * (1.0 - rule::PRESSED) * s.press / 2.0).round() as i32);
+                button = RECT { left: button.left + dx, top: button.top + dy, right: button.right - dx, bottom: button.bottom - dy };
+            }
+            let shade = come(mix(s.accent, if s.dark { 0xffffff } else { 0x000000 }, (s.on_button * 30.0 + s.press * 20.0) as u32));
+            fill(&button, shade, shade, rule::CORNER);
+            write(&button_text(s), button, rule::BODY, rule::SEMIBOLD, mix(shade, on(s.accent), part(s.arrived)), DT_SINGLELINE | DT_VCENTER | DT_CENTER);
         } else {
-            // While it works, a piece of the accent colour runs along a line, gathering speed and slowing again.
-            let track = place(hwnd, s, 32, high() - 54, WIDE - 64, 4);
-            fill(&track, come(mix(back, line, 90)), come(mix(back, line, 90)), 4);
-            let t = (s.began.elapsed().as_millis() % 1400) as f32 / 1400.0;
-            let eased = t * t * (3.0 - 2.0 * t);
+            // While it works, a piece of the accent colour runs along a line at an even pace.
+            let track = place(hwnd, s, rule::EDGE, high() - rule::EDGE - (rule::BUTTON.1 + rule::TRACK) / 2, WIDE - 2 * rule::EDGE, rule::TRACK);
+            fill(&track, come(mix(back, line, 90)), come(mix(back, line, 90)), rule::CORNER_SMALL);
+            let t = (s.began.elapsed().as_millis() % rule::ACROSS) as f32 / rule::ACROSS as f32;
             let (whole, piece) = ((track.right - track.left) as f32, (track.right - track.left) as f32 * 0.3);
-            let from = -piece + (whole + piece) * eased;
+            let from = -piece + (whole + piece) * t;
             let (l, r) = ((track.left as f32 + from).max(track.left as f32) as i32, (track.left as f32 + from + piece).min(track.right as f32) as i32);
             if r > l {
-                fill(&RECT { left: l, right: r, ..track }, come(s.accent), come(s.accent), 4);
+                fill(&RECT { left: l, right: r, ..track }, come(s.accent), come(s.accent), rule::CORNER_SMALL);
             }
         }
-        _ = BitBlt(screen, 0, 0, all.right, all.bottom, Some(dc), 0, 0, SRCCOPY);
+        // A stage arrives from a little smaller, out of the colour of the window: what is below the head is drawn
+        // at full size and shown shrunk around its middle until it has come.
+        let size = rule::FROM + (1.0 - rule::FROM) * s.arrived;
+        if s.moves && size < 0.999 {
+            let top = place(hwnd, s, 0, head_bottom() + rule::PART / 2, WIDE, 1).top;
+            let (w, h) = (all.right, all.bottom - top);
+            let (sw, sh) = ((w as f32 * size) as i32, (h as f32 * size) as i32);
+            _ = BitBlt(screen, 0, 0, all.right, top, Some(dc), 0, 0, SRCCOPY);
+            let brush = CreateSolidBrush(colour(back));
+            FillRect(screen, &RECT { left: 0, top, right: all.right, bottom: all.bottom }, brush);
+            _ = DeleteObject(brush.into());
+            SetStretchBltMode(screen, HALFTONE);
+            _ = StretchBlt(screen, (w - sw) / 2, top + (h - sh) / 2, sw, sh, Some(dc), 0, top, w, h, SRCCOPY);
+        } else {
+            _ = BitBlt(screen, 0, 0, all.right, all.bottom, Some(dc), 0, 0, SRCCOPY);
+        }
         SelectObject(dc, before);
         _ = DeleteObject(picture.into());
         _ = DeleteDC(dc);
@@ -352,7 +435,7 @@ extern "system" fn handle(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPAR
             _ = InvalidateRect(Some(hwnd), None, false);
         },
         WM_MOUSELEAVE => {
-            STATE.with_borrow_mut(|s| s.as_mut().map(|s| s.under_mouse = 0));
+            STATE.with_borrow_mut(|s| s.as_mut().map(|s| (s.under_mouse, s.held) = (0, false)));
             redraw();
         }
         WM_MOUSEMOVE => {
@@ -367,9 +450,18 @@ extern "system" fn handle(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPAR
                 redraw();
             }
         }
+        WM_LBUTTONDOWN => {
+            STATE.with_borrow_mut(|s| {
+                if let Some(s) = s.as_mut() {
+                    s.held = s.stage != Stage::Working && inside(&button_place(hwnd, s), x, y);
+                }
+            });
+            redraw();
+        }
         WM_LBUTTONUP => {
             let hit = STATE.with_borrow_mut(|s| {
                 let s = s.as_mut()?;
+                s.held = false;
                 if s.stage != Stage::Working && inside(&button_place(hwnd, s), x, y) {
                     return Some(1);
                 }
@@ -453,7 +545,10 @@ pub fn run(job: Job) {
         };
         let arabic = crate::arabic();
         let in_place = about("default ticked") != "no";
-        STATE.set(Some(State { job, stage: Stage::Asking, ticked, in_place, on_second: 0.0, second_tick: in_place as u8 as f32, again, arabic, dark, accent, error: String::new(), under_mouse: 0, opened: 0.0, arrived: 0.0, on_button: 0.0, on_box: 0.0, tick: ticked as u8 as f32, began: std::time::Instant::now() }));
+        let mut moves = BOOL(1);
+        _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut moves as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+        let moves = moves.as_bool();
+        STATE.set(Some(State { job, stage: Stage::Asking, ticked, in_place, on_second: 0.0, second_tick: in_place as u8 as f32, held: false, press: 0.0, moves, again, arabic, dark, accent, error: String::new(), under_mouse: 0, opened: 0.0, arrived: 0.0, on_button: 0.0, on_box: 0.0, tick: ticked as u8 as f32, began: std::time::Instant::now() }));
 
         let module = GetModuleHandleW(None).unwrap_or_default();
         let class = WNDCLASSW {
