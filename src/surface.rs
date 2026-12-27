@@ -581,6 +581,11 @@ unsafe fn place(rt: &ID2D1RenderTarget, scale: f32, x: f32, y: f32) -> Matrix3x2
     }
 }
 
+/// Everything drawn `scale` times its size, with the point x, y staying where it is.
+pub fn scaling_about(scale: f32, x: f32, y: f32) -> Matrix3x2 {
+    Matrix3x2 { m11: scale, m12: 0.0, m21: 0.0, m22: scale, m31: x * (1.0 - scale), m32: y * (1.0 - scale) }
+}
+
 pub fn translation(x: f32, y: f32) -> Matrix3x2 {
     Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: x, m32: y }
 }

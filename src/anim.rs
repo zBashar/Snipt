@@ -25,8 +25,14 @@ pub fn now() -> f64 {
     t as f64 / per_second
 }
 
-/// False in the tests, which look at where things end up, and when Windows was told to show no animations.
+/// False in the tests, which look at where things end up. Fading goes on even when Windows was told to show no
+/// animations: only what travels or grows stops then (see sliding).
 pub fn moving() -> bool {
+    !testing()
+}
+
+/// May things travel and grow? Not in the tests, and not when Windows' "Animation effects" are off: then they only fade.
+pub fn sliding() -> bool {
     if testing() {
         return false;
     }
@@ -194,7 +200,8 @@ impl Motion {
 
     /// Slides in from `slide` pixels away while it fades in. Call it before the window is shown.
     pub fn arrive(&mut self, hwnd: HWND, home: Rect, slide: (i32, i32)) {
-        *self = Motion { start: now(), length: 0.26, slide, home, solid: self.solid, leaving: false, active: moving() };
+        let slide = if sliding() { slide } else { (0, 0) };
+        *self = Motion { start: now(), length: crate::rules::ARRIVE, slide, home, solid: self.solid, leaving: false, active: moving() };
         self.show(hwnd, if self.active { 0.0 } else { 1.0 });
         if self.active {
             want_frames(hwnd);
@@ -219,7 +226,8 @@ impl Motion {
             return true;
         }
         if !self.leaving {
-            *self = Motion { start: now(), length: 0.15, slide, home: if self.home.empty() { window_rect(hwnd) } else { self.home }, solid: self.solid, leaving: true, active: true };
+            let slide = if sliding() { slide } else { (0, 0) };
+            *self = Motion { start: now(), length: crate::rules::LEAVE, slide, home: if self.home.empty() { window_rect(hwnd) } else { self.home }, solid: self.solid, leaving: true, active: true };
             want_frames(hwnd);
         }
         false

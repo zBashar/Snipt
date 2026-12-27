@@ -286,7 +286,7 @@ impl Window for Toast {
                 }
                 let mut lit = false;
                 for glow in &mut self.glow {
-                    lit |= glow.step(20.0);
+                    lit |= glow.step(crate::rules::FADE);
                 }
                 if lit {
                     self.render();
@@ -643,11 +643,11 @@ impl Window for Pin {
                     return LRESULT(0);
                 }
                 let mut busy = step == Step::Moving;
-                if self.zooming.step(16.0) {
+                if self.zooming.step(crate::rules::ZOOM) {
                     self.zoom_to(self.zooming.now);
                     busy = true;
                 }
-                if self.fading.step(14.0) {
+                if self.fading.step(crate::rules::SCROLL) {
                     self.show_faded();
                     busy = true;
                 }

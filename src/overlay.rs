@@ -338,7 +338,7 @@ impl Overlay {
 
     pub fn show(&mut self) {
         open_window(self as *mut Overlay, WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED, WS_POPUP, self.area, "Snipt capture");
-        self.motion.arrive_in(self.hwnd, self.area, (0, 0), 0.13); // the screen dims rather than switches
+        self.motion.stay(self.hwnd, self.area); // opened by a key many times a day: there at once, no way in
         cloak(self.hwnd);
         unsafe {
             _ = ShowWindow(self.hwnd, SW_SHOWNA);
@@ -540,7 +540,7 @@ impl Overlay {
     fn hover_at(&mut self, p: Point) {
         self.find_hovered(p);
         // The outline travels to what is pointed at now
-        if self.hovered == self.gliding || self.gliding.empty() || self.hovered.empty() || self.picture || !anim::moving() || self.hwnd.is_invalid() {
+        if self.hovered == self.gliding || self.gliding.empty() || self.hovered.empty() || self.picture || !anim::sliding() || self.hwnd.is_invalid() {
             self.gliding = self.hovered;
             self.glide.jump(1.0);
         } else {
@@ -706,9 +706,8 @@ impl Overlay {
         if self.hint {
             self.dirty_area(self.hint_box());
         }
-        let rise = if self.bar_in.resting() { 0 } else { self.px(8.0) };
         for g in &self.groups {
-            self.dirty_area(rect(g.left, g.top, g.right, g.bottom + rise));
+            self.dirty_area(*g); // it grows inside its own place, so nothing more needs redrawing
         }
         if self.tip >= 0 && (self.tip as usize) < self.items.len() {
             self.dirty_area(self.tip_box());
@@ -2228,7 +2227,7 @@ impl Overlay {
 
     fn draw_bar(&mut self, r: &Rect) {
         let c = colours();
-        // On its way in, the whole bar is drawn a little lower and partly see-through
+        // On its way in, the whole bar grows from 95% of its size, out of the edge that faces the selection, and fades in
         let arriving = self.bar_in.now < 1.0;
         if arriving {
             unsafe {
@@ -2243,7 +2242,13 @@ impl Overlay {
                     layerOptions: D2D1_LAYER_OPTIONS_NONE,
                 };
                 rt.PushLayer(&layer, None);
-                rt.SetTransform(&translation(0.0, ((1.0 - self.bar_in.now) * self.px(8.0) as f32).round()));
+                if anim::sliding() && !self.groups.is_empty() {
+                    let all = self.groups.iter().fold(self.groups[0], |a, g| rect(a.left.min(g.left), a.top.min(g.top), a.right.max(g.right), a.bottom.max(g.bottom)));
+                    let middle = (self.selection.top + self.selection.bottom) / 2;
+                    let (x, y) = ((all.left + all.right) as f32 / 2.0, if (all.top + all.bottom) / 2 > middle { all.top } else { all.bottom } as f32);
+                    let s = anim::mix(crate::rules::FROM, 1.0, self.bar_in.now);
+                    rt.SetTransform(&scaling_about(s, x, y));
+                }
             }
         }
         if crate::glass::on() {
@@ -2269,11 +2274,13 @@ impl Overlay {
             if r.clip(&item.r.grow(self.px(8.0))).empty() {
                 continue;
             }
-            let inner = item.r.grow(-1);
             let over = i as i32 == self.hot;
+            let down = i as i32 == self.pressed && over;
+            // a pressed button answers by getting a little smaller: 97% of its size, never less than a pixel a side
+            let give = if down && anim::sliding() { 1.max((item.r.w() as f32 * (1.0 - crate::rules::PRESSED) / 2.0).round() as i32) } else { 0 };
+            let inner = item.r.grow(-1 - give);
             let lit = self.glow.get(i).map_or(if over { 1.0 } else { 0.0 }, |g| g.now);
             let raised = anim::blend(c.panel, c.raise, lit);
-            let down = i as i32 == self.pressed && over;
             let tool_on = item.id < ACT_UNDO && self.tool as i32 == item.id && !self.framing;
             let on = tool_on || (item.id == ACT_BACKDROP && self.framing) || (item.id == ACT_HIDE && self.looking) || (item.id == ACT_SHADOW && self.look.shadow) || (item.id == ACT_ROUNDED && self.look.round);
             let off = (item.id == ACT_UNDO && self.past.is_empty()) || (item.id == ACT_REDO && self.future.is_empty());
@@ -2406,14 +2413,14 @@ impl Overlay {
         if !self.glide.resting() {
             busy = true;
             self.change(|o| {
-                o.glide.step(26.0);
+                o.glide.step(crate::rules::GLIDE);
                 let t = o.glide.now;
                 let (a, b) = (o.glide_from, o.hovered);
                 let part = |from: i32, to: i32| (from as f32 + (to - from) as f32 * t).round() as i32;
                 o.gliding = if o.glide.resting() { b } else { rect(part(a.left, b.left), part(a.top, b.top), part(a.right, b.right), part(a.bottom, b.bottom)) };
             });
         }
-        if self.bar_in.step(20.0) {
+        if self.bar_in.step(crate::rules::GROW) {
             busy = true;
             let rise = self.px(8.0);
             for g in &self.groups {
@@ -2421,7 +2428,7 @@ impl Overlay {
             }
         }
         for i in 0..self.glow.len() {
-            if self.glow[i].step(24.0) {
+            if self.glow[i].step(crate::rules::FADE) {
                 busy = true;
                 if let Some(item) = self.items.get(i) {
                     self.dirty_area(item.r);

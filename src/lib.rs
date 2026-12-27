@@ -24,6 +24,7 @@ pub mod popups;
 pub mod private;
 pub mod qr;
 pub mod recordbar;
+pub mod rules;
 pub mod settings;
 pub mod shapes;
 pub mod sound;

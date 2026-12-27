@@ -450,7 +450,7 @@ impl Window for RecordBar {
                 }
                 let mut lit = false;
                 for glow in &mut self.glow {
-                    lit |= glow.step(20.0);
+                    lit |= glow.step(crate::rules::FADE);
                 }
                 if lit {
                     self.refresh();

@@ -240,11 +240,12 @@ impl Widget {
         let at = self.flip(track);
         // The block slides across, a little wider on the way, and the colour comes with it
         let t = self.towards(id, on);
+        let across = if anim::sliding() { t } else if on { 1.0 } else { 0.0 }; // the colour may fade; the block travels only if Windows lets things move
         self.back.cell(&at, anim::blend(anim::blend(c.bg, c.raise, self.lit(id)), c.accent, t));
         let knob = self.px(16.0);
         let inset = (track.h() - knob) / 2;
-        let stretch = (self.px(5.0) as f32 * (1.0 - (2.0 * t - 1.0).abs())).round() as i32;
-        let left = anim::mix((track.left + inset) as f32, (track.right - inset - knob) as f32, t).round() as i32 - stretch / 2;
+        let stretch = (self.px(4.0) as f32 * (1.0 - (2.0 * across - 1.0).abs())).round() as i32;
+        let left = anim::mix((track.left + inset) as f32, (track.right - inset - knob) as f32, across).round() as i32 - stretch / 2;
         self.back.fill(&self.flip(bx(left, track.top + inset, knob + stretch, knob)), anim::blend(c.muted, c.accent_ink, t));
         self.ring(track, id);
     }
@@ -645,6 +646,9 @@ impl Widget {
             GEAR => {
                 self.open = !self.open;
                 self.unfold.set(if self.open { 1.0 } else { 0.0 });
+                if !anim::sliding() {
+                    self.unfold.jump(self.unfold.goal);
+                }
                 if self.unfold.resting() {
                     self.place();
                 } else {
@@ -794,7 +798,7 @@ impl Window for Widget {
                     return LRESULT(0);
                 }
                 let mut busy = step == Step::Moving;
-                if self.unfold.step(16.0) {
+                if self.unfold.step(crate::rules::UNFOLD) {
                     busy = true;
                     let r = place_at_home(&self.home, self.shown(), &self.screen);
                     self.motion.home = r;
@@ -806,10 +810,10 @@ impl Window for Widget {
                 }
                 let mut lit = false;
                 for glow in &mut self.glow {
-                    lit |= glow.step(22.0);
+                    lit |= glow.step(crate::rules::FADE);
                 }
                 for slid in &mut self.slid {
-                    lit |= slid.step(20.0);
+                    lit |= slid.step(crate::rules::SWITCH);
                 }
                 if lit {
                     self.refresh();

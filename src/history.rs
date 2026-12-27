@@ -600,7 +600,7 @@ impl Window for History {
                     self.close_now();
                     return LRESULT(0);
                 }
-                let rolling = self.scroll.step(14.0);
+                let rolling = self.scroll.step(crate::rules::SCROLL);
                 if rolling {
                     if self.scroll.resting() {
                         self.render();
