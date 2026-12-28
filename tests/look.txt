@@ -44,3 +44,9 @@ liquid-light-over-dark
 liquid-light-over-bright
 liquid-light-over-busy
 liquid-light-over-half
+liquid-dark-toolbar
+liquid-light-toolbar
+liquid-dark-note
+liquid-light-note
+liquid-dark-history
+liquid-light-history

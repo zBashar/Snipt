@@ -464,6 +464,17 @@ fn test_history() {
         h.focus = if look == 1 { id_of(1, 0) } else { NONE };
         h.render();
         shot(&h.back, ["history-1", "history-2-arabic", "history-3-dark-150", "history-4-low-screen"][look]);
+        if look == 0 {
+            // the same in liquid glass
+            let before = snipt::style::own().look.clone();
+            for dark in [true, false] {
+                (snipt::style::own().look, settings().dark) = ("Liquid".to_string(), dark);
+                h.render();
+                shot(&h.back, if dark { "liquid-dark-history" } else { "liquid-light-history" });
+            }
+            snipt::style::own().look = before;
+            h.render();
+        }
         for z in &h.zones {
             check!(z.0.left >= 0 && z.0.right <= h.back.w && z.0.bottom <= h.back.h);
         }

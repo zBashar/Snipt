@@ -1043,6 +1043,12 @@ fn test_looks() {
 
     let rig = Rig::new(Mode::Area);
     let picture = crop(&rig.desktop, bx(140, 90, 860, 520)).map(ImageRef::new);
+    let before = (snipt::style::own().look.clone(), settings().dark);
+    for dark in [true, false] {
+        (snipt::style::own().look, settings().dark) = ("Liquid".to_string(), dark);
+        show_note(if dark { "liquid-dark-note" } else { "liquid-light-note" }, ToastKind::Done, l(S::Copied), "860 \u{00D7} 520", picture.clone(), "", 0);
+    }
+    (snipt::style::own().look, settings().dark) = before;
     show_note("toast-1-copied", ToastKind::Done, l(S::Copied), "860 \u{00D7} 520", picture.clone(), "", 0);
     show_note("toast-2-saved", ToastKind::Done, l(S::Saved), "Snipt 2026-12-21 at 16.29.05.png", picture, "x", 0);
     show_note("toast-6-video", ToastKind::Done, l(S::Saved), "Snipt 2026-12-21 at 16.29.05.mp4", None, "x", 0);
@@ -1452,6 +1458,15 @@ fn test_overlay() {
         rig.overlay.key_down(ESC, false, false);
         check!(rig.overlay.shapes.last().is_some_and(|s| label_box(s).right == 930)); // Arabic grows leftwards from the click
         rig.picture("overlay-3-markup");
+        // the same in liquid glass: each group of buttons is one sheet
+        let before = (snipt::style::own().look.clone(), settings().dark);
+        for dark in [true, false] {
+            (snipt::style::own().look, settings().dark) = ("Liquid".to_string(), dark);
+            rig.overlay.look_changed();
+            rig.picture(if dark { "liquid-dark-toolbar" } else { "liquid-light-toolbar" });
+        }
+        (snipt::style::own().look, settings().dark) = before;
+        rig.overlay.look_changed();
         let total = rig.overlay.shapes.len();
         rig.overlay.key_down('Z' as u32, true, false);
         check!(rig.overlay.shapes.len() == total - 1);
