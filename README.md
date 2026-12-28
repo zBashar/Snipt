@@ -6,7 +6,17 @@
 are drawing tools, whole-page captures, 60 fps video, GIFs, backgrounds, text and QR codes, in a program of 1 MB.
 Written in Rust. One small installer, no account, no tracking.
 
-[Get it](#get-it) · [Highlights](#highlights) · [Everything it does](#everything-it-does) · [Shortcuts](#finding-your-way-around) · [Video](#video) · [Privacy](#privacy) · [Build it](#build-it)
+[What it is](#what-snipt-is-and-why-you-would-want-it) · [Get it](#get-it) · [Highlights](#highlights) · [Everything it does](#everything-it-does) · [Shortcuts](#finding-your-way-around) · [Video](#video) · [Privacy](#privacy) · [Build it](#build-it)
+
+## What Snipt is, and why you would want it
+
+Snipt is a screenshot and screen recording program for Windows. It takes the place of Snipping Tool: once it runs, Print Screen and Win+Shift+S open Snipt, and Win+Shift+R starts a recording. It is free, it is about 1 MB, and it asks for no account.
+
+**Point, don't drag.** Most screenshot tools make you drag a box and hope the edges are right. Snipt knows what is under the pointer: a window, one panel inside it, a table, a single card, even the Start menu or a right-click menu. Point at it, click, and exactly that part is on your clipboard. Turn the wheel for a bigger or smaller part, or drag a box when that is what you want.
+
+**Finish it on the spot.** There is no second program to open. Draw arrows, shapes and numbers, highlight a line, write in English or Arabic, and blur what is private; one key finds e-mail addresses and phone numbers and covers them. Set the capture on a background with a shadow and round corners and it is ready to post. Snipt also captures a whole page that scrolls, copies the text out of a picture, reads QR codes and picks colours.
+
+**Video, and nothing lost.** Record the screen at 60 frames a second, up to 2160p, with the PC's sound, your microphone, both or neither, and turn a short recording into a GIF. Every capture of the last week can be brought back from Recent. Nothing you capture leaves your PC: Snipt only asks GitHub whether there is an update.
 
 ## Get it
 
