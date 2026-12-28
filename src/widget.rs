@@ -373,7 +373,8 @@ impl Widget {
         let start = if arabic { Align::Right } else { Align::Left };
         for (i, tile) in TILES.iter().enumerate() {
             let column = i as i32 % 3;
-            let left = column * tile_width;
+            // no words on the bent edge of liquid glass: the columns stand a little closer
+            let left = column * (tile_width - if liquid { self.px(4.0) } else { 0 });
             let y = header + i as i32 / 3 * tile_height;
             let cell = rect(left, y, if column == 2 { size.w } else { left + tile_width }, y + tile_height);
             let at = self.flip(cell);
@@ -474,13 +475,14 @@ impl Widget {
 
         // Delay
         let delay_height = self.px(DELAY);
-        self.back.say(l(S::Delay), &self.flip(rect(self.px(rules::EDGE), y + self.px(5.0), self.px(140.0), y + self.px(26.0))), rules::BODY * scale, c.ink, start);
-        self.back.say(l(S::DelayNote), &self.flip(rect(self.px(rules::EDGE), y + self.px(24.0), size.w - self.px(150.0), y + self.px(42.0))), rules::LABEL * scale, c.muted, start);
+        let up = if liquid { self.px(4.0) } else { 0 };
+        self.back.say(l(S::Delay), &self.flip(rect(self.px(rules::EDGE), y + self.px(5.0) - up, self.px(140.0), y + self.px(26.0) - up)), rules::BODY * scale, c.ink, start);
+        self.back.say(l(S::DelayNote), &self.flip(rect(self.px(rules::EDGE), y + self.px(24.0) - up, size.w - self.px(150.0), y + self.px(42.0) - up)), rules::LABEL * scale, c.muted, start);
         let none = measure(l(S::Now), rules::LABEL * scale, Face::Ui).w + self.px(20.0);
         let each = self.px(40.0);
         let h = self.px(26.0);
         let left = size.w - self.px(rules::EDGE) - none - 2 * each + 2;
-        let by = y + (delay_height - h) / 2;
+        let by = y + (delay_height - h) / 2 - up;
         self.track(bx(left, by, none + 2 * each - 2, h));
         self.button(bx(left, by, none, h), l(S::Now), DELAY_FIRST, self.delay == 0, Face::Ui);
         self.button(bx(left + none - 1, by, each, h), if arabic { "3 ث" } else { "3 s" }, DELAY_FIRST + 1, self.delay == 3, Face::Ui);
