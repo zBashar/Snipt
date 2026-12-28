@@ -486,13 +486,13 @@ impl Widget {
             self.toggle(a, starts_with_windows(), START_UP);
             // The style: the same list, under the same names, as in Dockt, Kept and Typt
             let own = crate::style::own().clone();
-            let a = self.row(&mut y, S::Style, Some(l(if own.follow { S::StyleShared } else { S::StyleOwn })), NONE, self.px(176.0));
+            let a = self.row(&mut y, S::Style, Some(l(if own.follow { S::StyleShared } else { S::StyleOwn })), NONE, self.px(160.0));
             let step = a.h();
             // the arrows point the way the eye reads
             let (before, next) = if arabic { ("\u{203A}", "\u{2039}") } else { ("\u{2039}", "\u{203A}") };
-            self.button(bx(a.right - self.px(176.0), a.top, step, a.h()), before, STYLE_BEFORE, false, Face::Ui);
+            self.button(bx(a.right - self.px(160.0), a.top, step, a.h()), before, STYLE_BEFORE, false, Face::Ui);
             self.button(bx(a.right - step, a.top, step, a.h()), next, STYLE_NEXT, false, Face::Ui);
-            let name = bx(a.right - self.px(176.0) + step - 1, a.top, self.px(176.0) - 2 * step + 2, a.h());
+            let name = bx(a.right - self.px(160.0) + step - 1, a.top, self.px(160.0) - 2 * step + 2, a.h());
             self.back.cell(&self.flip(name), c.panel);
             self.back.write(own.style().name, &self.flip(name), rules::LABEL * scale, c.ink, Align::Centre, Face::Ui, false);
             // its colours, in one line: the style's own first
