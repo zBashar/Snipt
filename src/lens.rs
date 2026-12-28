@@ -8,7 +8,7 @@
 //! All lengths are in pixels at 100 %: multiply them by the scale of the screen.
 #![allow(dead_code)]
 
-use crate::kit::{Tint, Tints};
+use crate::kit::{Tint, Tints, contrast};
 
 /// How far in from the edge the glass bends what is behind it, and how far it moves it at the very edge.
 /// `BEND` stays below `RIM` / 2: at that much one line of what is behind would be stretched over several pixels,
@@ -115,14 +115,28 @@ fn parts(p: u32) -> [f32; 3] {
     [(p >> 16 & 255) as f32, (p >> 8 & 255) as f32, (p & 255) as f32]
 }
 
-/// How much smoke lies over each brightness from 0 to 255, for the small words to read on it: `Tints::veil`, with
-/// its steps smoothed so that they never show as rings, and nowhere less than it asks for.
+/// How much smoke lies over each brightness from 0 to 255, for the small words to read on it: the rule of
+/// `Tints::veil`, but exact instead of in steps of 4 %, because steps show as rings around anything bright.
 pub fn veils(t: &Tints) -> Vec<f32> {
-    let steps: Vec<f32> = (0..=64u32).map(|i| t.veil((i * 4).min(255) * 0x010101)).collect();
-    let near = |from: &[f32], i: usize| [from[i.saturating_sub(1)], from[i], from[(i + 1).min(64)]];
-    let most: Vec<f32> = (0..=64).map(|i| near(&steps, i).into_iter().fold(0., f32::max)).collect();
-    let even: Vec<f32> = (0..=64).map(|i| near(&most, i).iter().sum::<f32>() / 3.).collect();
-    (0..=256usize).map(|v| if v == 256 { even[64] } else { even[v / 4] + (even[v / 4 + 1] - even[v / 4]) * (v % 4) as f32 / 4. }).collect()
+    let reads = |behind: u32, much: f32| {
+        let under = t.hover.over(Tint { rgb: t.pane.rgb, a: much }.over(behind));
+        contrast(t.dim.over(under), under) >= 4.65
+    };
+    let exact = |v: u32| {
+        let (behind, mut low, mut high) = (v * 0x010101, t.pane.a, 0.94);
+        if reads(behind, low) {
+            return low;
+        }
+        for _ in 0..12 {
+            let half = (low + high) / 2.;
+            if reads(behind, half) { high = half } else { low = half }
+        }
+        high
+    };
+    let all: Vec<f32> = (0..=255).map(exact).collect();
+    // colours come in whole steps, which leaves a little unevenness
+    let near = |i: i32, reach: i32| (i - reach..=i + reach).map(|n| all[n.clamp(0, 255) as usize]).sum::<f32>() / (2 * reach + 1) as f32;
+    (0..=256).map(|i: i32| near(i.min(255), 6).max(t.pane.a)).collect()
 }
 
 /// Blurs each way over `reach` pixels, twice, so that no edges of a box are left.
@@ -301,7 +315,7 @@ pub fn flat(t: &Tints) -> Tint {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kit::{Own, contrast, tints};
+    use crate::kit::{Own, tints};
 
     fn liquid(dark: bool) -> Tints {
         tints(&Own { look: "Liquid".into(), dark: Some(dark), ..Own::default() }, dark, (0x005FB8, 0x60CDFF), true, None)
@@ -339,6 +353,20 @@ mod tests {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn smoke_leaves_no_rings() {
+        // brighter behind never comes out darker by more than one could see
+        for dark in [true, false] {
+            let (t, mut most) = (liquid(dark), 0f32);
+            let (smoke, veils) = (parts(t.pane.rgb)[1], veils(&t));
+            for v in 0..=255 {
+                let out = v as f32 + (smoke - v as f32) * veils[v];
+                assert!(out >= most - 1., "dark {dark} at {v}: {out:.1} after {most:.1}");
+                most = most.max(out);
             }
         }
     }
