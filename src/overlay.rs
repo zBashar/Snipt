@@ -2274,6 +2274,7 @@ impl Overlay {
                 if c.film >> 24 > 0 {
                     self.back.block_round(g, c.film, round);
                 }
+                self.back.shine(g); // Aero
             }
         } else {
             for g in &self.groups {

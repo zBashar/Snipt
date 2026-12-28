@@ -363,7 +363,7 @@ impl Surface {
     }
 
     /// Aero: the light on the upper half of everything that stands out, and the thin bright line within its edge.
-    fn shine(&self, r: &Rect) {
+    pub fn shine(&self, r: &Rect) {
         let t = crate::style::look();
         if t.gloss <= 0.0 {
             return;
