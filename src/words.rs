@@ -326,7 +326,7 @@ const WORDS: [[&str; 2]; 163] = [
     ["Same as the other apps", "مثل بقية التطبيقات"],
     ["Only in Snipt", "في Snipt فقط"],
     ["All apps", "كل التطبيقات"],
-    ["Dockt, Kept and Typt get this style", "يأخذ Dockt وKept وTypt هذا النمط"],
+    ["Give them all this style", "أعطها كلها هذا النمط"],
     ["Make it universal", "اجعله موحّدًا"],
     ["One style everywhere", "نمط واحد في كل مكان"],
     ["Dockt, Kept and Typt now wear this style.", "صار Dockt وKept وTypt بهذا النمط."],
