@@ -79,9 +79,9 @@ const TILE: f32 = 50.0;
 const VIDEO_ROW: f32 = 50.0;
 const HELP: f32 = 40.0;
 const DELAY: f32 = 48.0;
-const ROW: f32 = 46.0;
+const ROW: f32 = 44.0;
 const FOOTER: f32 = 42.0;
-const ROWS: i32 = 14;
+const ROWS: i32 = 15;
 pub const DONATE_LINK: &str = "https://github.com/sponsors/zBashar";
 const CLOSED: f32 = HEADER + 2.0 * TILE + VIDEO_ROW + HELP + DELAY;
 
@@ -306,8 +306,8 @@ impl Widget {
         let text = self.flip(rect(self.px(rules::EDGE), *y, row.right - self.px(24.0) - if control_width != 0 { control_width } else { self.px(44.0) }, row.bottom));
         let side = if settings().arabic { Align::Right } else { Align::Left };
         if let Some(note) = note {
-            self.back.say(l(label), &rect(text.left, *y + self.px(5.0), text.right, *y + self.px(25.0)), rules::BODY * self.scale, c.ink, side);
-            self.back.say(note, &rect(text.left, *y + self.px(23.0), text.right, *y + self.px(41.0)), rules::LABEL * self.scale, c.muted, side);
+            self.back.say(l(label), &rect(text.left, *y + self.px(4.0), text.right, *y + self.px(24.0)), rules::BODY * self.scale, c.ink, side);
+            self.back.say(note, &rect(text.left, *y + self.px(22.0), text.right, *y + self.px(40.0)), rules::LABEL * self.scale, c.muted, side);
         } else {
             self.back.say(l(label), &text, rules::BODY * self.scale, c.ink, side);
         }
@@ -334,10 +334,10 @@ impl Widget {
         if crate::glass::on() && self.glass.is_none() {
             self.take_glass();
         }
-        let origin = place_at_home(&self.home, self.shown(), &self.screen);
         self.back.ground(None, c.panel, scale); // under it all, wherever the glass does not reach
         // the glass is as large as what shows of the menu now, though the rest of it is drawn already
         let shown = if self.hwnd.is_invalid() { size } else { self.shown() };
+        let origin = place_at_home(&self.home, shown, &self.screen);
         if let Some(glass) = self.glass.as_mut().filter(|_| crate::glass::on()) {
             glass.lay(&self.back, point(origin.left - self.glass_area.left, origin.top - self.glass_area.top), shown, scale);
         }
@@ -493,6 +493,21 @@ impl Widget {
         if size.h > self.px(CLOSED) {
             self.back.fill(&bx(0, y - 1, size.w, 1), c.line);
             let s = settings().clone();
+            // first of all: which version this is, and a newer one, all in this line
+            let (ready, looking) = (app::update_is_ready(), app::update_is_coming());
+            let act = l(if ready { S::Restart } else { S::CheckNow });
+            let act_width = self.px(96.0).max(measure(act, rules::LABEL * scale, Face::Ui).w + self.px(20.0));
+            let a = self.row(&mut y, S::CheckUpdates, Some(&app::update_note()), NONE, act_width);
+            let at = bx(a.right - act_width, a.top, act_width, a.h());
+            if looking {
+                self.back.cell(&self.flip(at), c.panel);
+                self.back.draw_turned(Icon::Again, &self.flip(at), 16.0 * scale, c.ink, if anim::sliding() { (ticks() % 1000) as f32 * -0.36 } else { 0.0 });
+                if !self.hwnd.is_invalid() && anim::moving() {
+                    anim::want_frames(self.hwnd);
+                }
+            } else {
+                self.button(at, act, CHECK_UPDATE, ready, Face::Ui);
+            }
             let trouble = |value: u32| app::hotkey_failed(value).then(|| l(S::KeyTaken));
             let a = self.row(&mut y, S::Replace, Some(l(S::ReplaceNote)), REPLACE, 0);
             self.toggle(a, s.replace_snipping_tool, REPLACE);
@@ -524,13 +539,8 @@ impl Widget {
             self.button(bx(a.right - one - two + 1, a.top, one, a.h()), l(S::StartMenu), START_LINK, has_shortcut(Place::StartMenu), Face::Ui);
             self.button(bx(a.right - two, a.top, two, a.h()), l(S::Desktop), DESKTOP_LINK, has_shortcut(Place::Desktop), Face::Ui);
             self.tracked = false;
-            let ready = app::update_is_ready();
-            let news = app::update_note();
-            let act = l(if ready { S::Restart } else { S::CheckNow });
-            let act_width = measure(act, rules::LABEL * scale, Face::Ui).w + self.px(20.0);
-            let a = self.row(&mut y, S::AutoUpdate, Some(&news), AUTO_UPDATE, self.px(52.0) + act_width);
+            let a = self.row(&mut y, S::AutoUpdate, None, AUTO_UPDATE, 0);
             self.toggle(a, s.auto_update, AUTO_UPDATE);
-            self.button(bx(a.right - self.px(44.0) - self.px(8.0) - act_width, a.top, act_width, a.h()), act, CHECK_UPDATE, ready, Face::Ui);
             let a = self.row(&mut y, S::TestVersions, Some(l(S::TestVersionsNote)), TEST_VERSIONS, 0);
             self.toggle(a, s.test_versions, TEST_VERSIONS);
             let a = self.row(&mut y, S::StartWithWindows, None, START_UP, 0);
@@ -940,6 +950,8 @@ impl Window for Widget {
                 for slid in &mut self.slid {
                     lit |= slid.step(crate::rules::SWITCH);
                 }
+                // the arrow of the update line goes round while it looks
+                lit |= self.open && anim::sliding() && app::update_is_coming();
                 if lit {
                     self.refresh();
                 }

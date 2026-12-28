@@ -347,11 +347,18 @@ struct Updates {
     own_file: u64,
     /// Until when to look often for that change, after asking for it.
     coming_until: u64,
+    coming_version: String,
 }
-static UPDATES: Ui<Updates> = Ui::new(Updates { ready_version: String::new(), state: None, checking_since: 0, started: 0, own_file: 0, coming_until: 0 });
+static UPDATES: Ui<Updates> = Ui::new(Updates { ready_version: String::new(), state: None, checking_since: 0, started: 0, own_file: 0, coming_until: 0, coming_version: String::new() });
 
 pub fn update_is_ready() -> bool {
     !UPDATES.get().ready_version.is_empty()
+}
+
+/// Is it looking for a newer version, or fetching one?
+pub fn update_is_coming() -> bool {
+    let u = UPDATES.get();
+    !update_is_ready() && (u.checking_since != 0 || u.coming_until != 0)
 }
 
 pub fn update_note() -> String {
@@ -359,7 +366,10 @@ pub fn update_note() -> String {
     if update_is_ready() {
         return fill(S::IsReady, &u.ready_version);
     }
-    if u.checking_since != 0 || u.coming_until != 0 {
+    if u.coming_until != 0 {
+        return fill(S::Fetching, &u.coming_version);
+    }
+    if update_is_coming() {
         return l(S::Checking).to_string();
     }
     match u.state {
@@ -409,6 +419,7 @@ fn update_arrived(data: &COPYDATASTRUCT) {
     } else if result == UpdateResult::Coming {
         // the installer's task is putting it in place: look for it every little while
         u.coming_until = ticks() + 180_000;
+        u.coming_version = version;
         timer(main_window(), 6, 2000);
     }
     refresh_widget();

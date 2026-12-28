@@ -276,6 +276,20 @@ pub fn swap_test() {
 
     // An update that has arrived: the menu says so and offers to restart, in both languages
     check!(!update_is_ready() && update_note() == format!("Version {}", snipt::update::version()));
+    // while the installer's task fetches it, the line in the settings says so and takes no second press
+    let coming = wide("1.24.9");
+    let news = COPYDATASTRUCT { dwData: UpdateResult::Coming as usize, cbData: (coming.len() * 2) as u32, lpData: coming.as_ptr() as *mut _ };
+    send(main, WM_COPYDATA, 0, &news as *const _ as isize);
+    check!(snipt::app::update_is_coming() && update_note() == "Downloading version 1.24.9");
+    for arabic in [false, true] {
+        settings().arabic = arabic;
+        let mut looking = Widget::new(screen);
+        looking.open = true;
+        looking.render();
+        check!(looking.zones.iter().all(|z| z.1 != snipt::widget::CHECK_UPDATE));
+        shot(&looking.back, if arabic { "widget-9-looking-arabic" } else { "widget-8-looking" });
+    }
+    settings().arabic = false;
     let arrived = wide("1.24.10");
     let news = COPYDATASTRUCT { dwData: UpdateResult::Ready as usize, cbData: (arrived.len() * 2) as u32, lpData: arrived.as_ptr() as *mut _ };
     send(main, WM_COPYDATA, 0, &news as *const _ as isize);

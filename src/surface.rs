@@ -502,6 +502,20 @@ impl Surface {
         }
     }
 
+    /// An icon turned by so many degrees about its middle.
+    pub fn draw_turned(&self, icon: Icon, b: &Rect, size: f32, colour: Argb, degrees: f32) {
+        let (x, y) = ((b.left + b.right) as f32 / 2.0, (b.top + b.bottom) as f32 / 2.0);
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let turn = Matrix3x2 { m11: cos, m12: sin, m21: -sin, m22: cos, m31: x - x * cos + y * sin, m32: y - x * sin - y * cos };
+        unsafe {
+            let mut old = Matrix3x2::default();
+            self.target().GetTransform(&mut old);
+            self.target().SetTransform(&(turn * old));
+            self.draw(icon, b, size, colour);
+            self.target().SetTransform(&old);
+        }
+    }
+
     /// SNIPT in heavy wide strokes to sit beside KASHKOOL. The I is a cut line, the way the site plays with its O.
     /// The name, with the cut line in Snipt's own colour: the pink of its icon, in every style.
     pub fn wordmark(&self, x: f32, y: f32, height: f32, ink: Argb) {
