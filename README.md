@@ -1,4 +1,4 @@
-# Snipt - a screenshot and screen video tool for Windows
+# Snipt
 
 <img src="docs/banner.png" alt="Snipt: screenshots and screen video for Windows, in one small file">
 
@@ -263,3 +263,7 @@ They do not touch your clipboard, mouse or settings. They also render every scre
 ## Licence
 
 [MIT](LICENSE). The typeface and icons have their own open licences, see [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Donate
+
+Snipt is free. If it helps you, you can [support it on GitHub Sponsors](https://github.com/sponsors/zBashar).
