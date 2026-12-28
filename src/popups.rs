@@ -164,6 +164,7 @@ impl Toast {
         self.back.begin(None);
         let back = &mut self.back;
         back.ground(self.glass.as_mut(), c.ground, scale);
+        back.sheen();
         crate::glass::outline(self.hwnd, size, scale);
         let loose = crate::style::loose();
         back.film(&bx(0, 0, size.w, size.h), px(4.0));

@@ -435,6 +435,14 @@ impl Surface {
         unsafe { self.target().FillRoundedRectangle(&shape, self.brush(colour)) };
     }
 
+    /// Aero: the light on the upper half of a small window that is all glass.
+    pub fn sheen(&self) {
+        let t = crate::style::look();
+        if t.gloss > 0.0 {
+            self.gloss(&bx(0, 0, self.w, self.h), if t.dark { (0.24, 0.07) } else { (0.6, 0.2) });
+        }
+    }
+
     /// A thin line just inside `r`, with corners of a given radius.
     pub fn ring_round(&self, r: &Rect, colour: Argb, round: f32) {
         let edge = D2D_RECT_F { left: r.left as f32 + 0.5, top: r.top as f32 + 0.5, right: r.right as f32 - 0.5, bottom: r.bottom as f32 - 0.5 };
