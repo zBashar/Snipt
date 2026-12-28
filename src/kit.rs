@@ -633,15 +633,17 @@ pub fn tints(own: &Own, windows_dark: bool, windows_accent: (u32, u32), see_thro
             }
         }
         Shape::Aero => {
-            // The glass takes the chosen colour, as it did in Windows 7; the page on it is solid.
+            // The glass takes the chosen colour, as it did in Windows 7.
             let (_, c, h) = colour::parts(accent);
             let frame = colour::colour(much(0.36, 0.9), (c * 0.6).min(much(0.09, 0.05)), h);
             (t.sheet, t.ground) = (frame, frame);
             t.gloss = much(0.3, 0.6);
-            t.page = solid(0x16202B, 0xFFFFFF);
+            // the page is glass too, denser than the frame around it and with some of its colour, so that light is not plain white
+            let page = tint(frame, much(0.35, 0.7)).over(of(0x16202B, 0xFFFFFF));
+            t.page = tint(page, if glass { much(0.84, 0.82) } else { 1. });
             t.pane = tint(frame, if glass { much(0.42, 0.5) } else { 1. });
             t.panel_line = tint(of(0x0B1C2C, 0x5A7FA0), 0.9);
-            t.card = solid(0x2C4A64, 0xE2EDF5);
+            t.card = solid(0x2C4A64, 0xF3F8FC);
             t.selected = tint(accent, much(0.23, 0.36));
             t.selected_hover = tint(accent, much(0.24, 0.42));
             t.hover = tint(accent, much(0.14, 0.2));
@@ -780,7 +782,11 @@ mod tests {
                         for behind in [0u32, 0xFFFFFF, 0x808080, 0xFF0000, 0x00FF00, 0x2244FF, 0xFFFF00] {
                             // on Clear every word has a strip of film
                             let film = if t.back == 5 { t.film } else { tint(t.pane.rgb, t.veil(behind)) };
-                            lie.push(film.over(behind));
+                            let seen = film.over(behind);
+                            lie.push(seen);
+                            if t.page.a > 0. {
+                                lie.push(t.page.over(seen));
+                            }
                         }
                     }
                     for ground in lie {

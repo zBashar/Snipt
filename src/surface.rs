@@ -616,7 +616,7 @@ impl Surface {
             let rim = (6.0 * scale).round() as i32;
             let at = rect(r.left + rim, r.top, r.right - rim, r.bottom - rim);
             self.frame(&at.grow(2), if crate::style::look().dark { 0x58FFFFFF } else { 0xB0FFFFFF }, 1); // the cut edge of the glass
-            self.fill(&at.grow(1), 0xFF000000 | crate::style::look().panel_line.rgb);
+            self.frame(&at.grow(1), 0xFF000000 | crate::style::look().panel_line.rgb, 1);
             self.fill(&at, c.page);
         } else {
             self.fill(r, c.page);
@@ -932,7 +932,7 @@ fn palette(glass: bool) -> &'static Palette {
     let boxed = matches!(t.shape, Shape::Windows | Shape::Aero | Shape::Linux | Shape::Kashkool);
     let made = Palette {
         ground: solid(t.sheet),
-        page: if t.page.a > 0.0 && t.shape != Shape::Kashkool { solid(t.page.rgb) } else { NOTHING },
+        page: if t.page.a > 0.0 && t.shape != Shape::Kashkool { ((t.page.a * 255.0).round() as u32) << 24 | t.page.rgb } else { NOTHING },
         film: if t.film.a > 0.0 { on(t.film) } else { NOTHING },
         bg: if t.shape == Shape::Kashkool { solid(t.base) } else { NOTHING },
         panel: if t.card.a > 0.0 { on(t.card) } else { NOTHING },
