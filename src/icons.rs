@@ -47,9 +47,10 @@ pub enum Icon {
     Rounded,
     Gif,
     Link,
+    Tea,
 }
 
-pub const ICON_COUNT: usize = 44;
+pub const ICON_COUNT: usize = 45;
 
 pub const ICON_PATHS: [&str; ICON_COUNT] = [
     "M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2",
@@ -96,4 +97,5 @@ pub const ICON_PATHS: [&str; ICON_COUNT] = [
     "M21 21V11a8 8 0 0 0-8-8H3",
     "M9 9.5A3 3 0 0 0 3.5 11v2A3 3 0 0 0 9 14.5V12H7M12.5 8v8M16.5 16V8h4M16.5 12h3",
     "M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",
+    "M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1M7 2v3M13 2v3M10 8v3.5M8.25 11.5h3.5v4h-3.5z",
 ];

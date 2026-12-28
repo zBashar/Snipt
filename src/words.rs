@@ -331,8 +331,8 @@ const WORDS: [[&str; 2]; 163] = [
     ["One style everywhere", "نمط واحد في كل مكان"],
     ["Dockt, Kept and Typt now wear this style.", "صار Dockt وKept وTypt بهذا النمط."],
     ["Support Snipt", "ادعم Snipt"],
-    ["It is free, and donations help", "البرنامج مجاني، والتبرعات تساعد على استمراره"],
-    ["Donate", "تبرّع"],
+    ["It is free", "البرنامج مجاني"],
+    ["Buy me a cup of tea", "اشترِ لي كوب شاي"],
 ];
 
 pub fn l(id: S) -> &'static str {

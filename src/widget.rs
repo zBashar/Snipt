@@ -233,6 +233,19 @@ impl Widget {
         self.zones.push((at, id));
     }
 
+    /// A button with a picture before its word.
+    fn picture_button(&mut self, r: Rect, icon: Icon, text: &str, id: i32) {
+        self.button(r, "", id, false, Face::Ui);
+        let ink = anim::blend(colours().ink, colours().accent_ink, if self.hot == id && self.pressed == id { 1.0 } else { 0.0 });
+        let down = if self.hot == id && self.pressed == id { self.px(1.0) } else { 0 };
+        let side = self.px(12.0);
+        let picture = self.flip(bx(r.left + side, r.top, self.px(16.0), r.h()));
+        self.back.draw(icon, &picture.shift(0, down), 16.0 * self.scale, ink);
+        let from = r.left + side + self.px(16.0 + 6.0);
+        let words = self.flip(bx(from, r.top, r.right - side + self.px(4.0) - from, r.h()));
+        self.back.write(text, &words.shift(0, down), 12.5 * self.scale, ink, Align::Centre, Face::Ui, false);
+    }
+
     fn pair(&mut self, area: Rect, first: &str, second: &str, second_on: bool, first_id: i32, second_id: i32) {
         let a = measure(first, rules::LABEL * self.scale, Face::Ui).w + self.px(20.0);
         let b = measure(second, rules::LABEL * self.scale, Face::Ui).w + self.px(20.0);
@@ -528,9 +541,9 @@ impl Widget {
             let a = self.row(&mut y, S::AllApps, Some(l(S::AllAppsNote)), NONE, all);
             self.button(bx(a.right - all, a.top, all, a.h()), l(S::MakeUniversal), UNIVERSAL, false, Face::Ui);
             // quiet: one row at the very end, nothing that pops up or reminds
-            let donate = measure(l(S::Donate), rules::LABEL * scale, Face::Ui).w + self.px(24.0);
+            let donate = measure(l(S::Donate), 12.5 * scale, Face::Ui).w + self.px(12.0 + 16.0 + 6.0 + 12.0);
             let a = self.row(&mut y, S::Support, Some(l(S::SupportNote)), NONE, donate);
-            self.button(bx(a.right - donate, a.top, donate, a.h()), l(S::Donate), DONATE, false, Face::Ui);
+            self.picture_button(bx(a.right - donate, a.top, donate, a.h()), Icon::Tea, l(S::Donate), DONATE);
             // Quit
             let quit = bx(0, y, size.w, size.h - y);
             let over = self.lit(QUIT).max(if self.focus == QUIT { 1.0 } else { 0.0 });
