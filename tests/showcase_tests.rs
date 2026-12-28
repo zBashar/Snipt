@@ -35,6 +35,19 @@ pub fn desktop(wall: &Image, w: i32, h: i32, scale: f32) -> ImageRef {
         s.frame(&r, 0xFF2C2D35, 1);
     };
     let (a, b) = (bx(px(140.0), px(90.0), px(860.0), px(520.0)), bx(px(1060.0), px(260.0), px(380.0), px(380.0)));
+    // A mockup, when there is one, is what the window shows: tests/mockups/wide.jpg or .png and small.jpg or .png,
+    // with the window's name in title-wide.txt and title-small.txt. It fills everything under the title bar.
+    let mockup = |name: &str| ["jpg", "png"].iter().find_map(|kind| load_image_file(&format!("tests\\mockups\\{name}.{kind}"), None));
+    let title = |name: &str, or: &str| std::fs::read_to_string(format!("tests\\mockups\\title-{name}.txt")).map_or(or.to_string(), |t| t.trim().to_string());
+    let (wide, small) = (mockup("wide"), mockup("small"));
+    if let (Some(wide), Some(small)) = (&wide, &small) {
+        window(a, &title("wide", "DUNE"));
+        s.draw_image(wide, &rect(a.left + 1, a.top + px(36.0), a.right - 1, a.bottom - 1));
+        window(b, &title("small", "DUNE"));
+        s.draw_image(small, &rect(b.left + 1, b.top + px(36.0), b.right - 1, b.bottom - 1));
+        s.end();
+        return ImageRef::new(s.to_image());
+    }
     window(a, "Quarterly report");
     s.say("Revenue grew in every region", &bx(a.left + px(32.0), a.top + px(56.0), px(700.0), px(44.0)), 26.0 * scale, 0xFFF2F2EE, Align::Left);
     let lines = ["North sold 1,204 units, up from 988 in spring.", "Send invoices to billing@example.com before Friday.", "Online orders passed the shops for the first time.", "المبيعات ارتفعت في كل منطقة"];
