@@ -11,20 +11,24 @@
 use crate::kit::{Tint, Tints};
 
 /// How far in from the edge the glass bends what is behind it, and how far it moves it at the very edge.
-pub const RIM: f32 = 18.;
-pub const BEND: f32 = 17.;
+/// `BEND` stays below `RIM` / 2: at that much one line of what is behind would be stretched over several pixels,
+/// and words behind would show as bars along the edge.
+pub const RIM: f32 = 20.;
+pub const BEND: f32 = 7.;
 /// How far the middle is blurred, each way: enough that words behind do not mix with ours, little enough that one
 /// still sees what is there. `kit::BLUR` stays for the frosted styles.
-pub const SOFT: f32 = 9.;
-/// How much of the sharp picture the bent edge shows, at the very edge.
-pub const CRISP: f32 = 0.7;
+pub const SOFT: f32 = 18.;
+/// How far the bent edge is blurred: only so much that it reads as thick glass and not as letters.
+pub const EDGE: f32 = 3.;
+/// How much of that clearer picture the very edge shows; it goes over into the soft middle across the rim.
+pub const CRISP: f32 = 0.9;
 /// How much the colours behind are raised.
-pub const VIVID: f32 = 1.3;
+pub const VIVID: f32 = 1.0;
 /// The fine light along the edge, one pixel wide: towards the light (from above, a little left), on the sides, and
 /// the glint on the far side. For dark glass and for light.
-pub const LIGHT: [[f32; 3]; 2] = [[0.46, 0.10, 0.22], [0.95, 0.40, 0.70]];
+pub const LIGHT: [[f32; 3]; 2] = [[0.80, 0.34, 0.52], [1.0, 0.62, 0.90]];
 /// The glow just inside it, fading out over half the rim.
-pub const GLOW: [f32; 2] = [0.09, 0.22];
+pub const GLOW: [f32; 2] = [0.12, 0.28];
 /// Light glass on a white page would have no edge: a shade this strong on the outermost pixel.
 pub const RING: [f32; 2] = [0., 0.16];
 /// The smoke is a little thicker at the top and thins out downwards: how much more, and how much of the height it
@@ -91,7 +95,7 @@ pub fn edge(x: f32, y: f32, w: f32, h: f32, r: f32) -> (f32, f32, f32) {
 /// How far the picture behind is moved towards the middle at `deep` pixels in from the edge.
 pub fn bend(deep: f32, scale: f32) -> f32 {
     let t = (1. - deep / (RIM * scale)).clamp(0., 1.);
-    BEND * scale * (1. - (1. - t * t).sqrt())
+    BEND * scale * t * t
 }
 
 /// How strong the light on the edge is where (`nx`, `ny`) points out of the shape.
@@ -151,11 +155,12 @@ pub fn soften(px: &[u32], w: usize, h: usize, reach: usize) -> Vec<u32> {
     a
 }
 
-/// What lies behind the glass: the picture as it is and the blurred one, kept so that the glass can change its
+/// What lies behind the glass: the picture as it is, a little blurred for the edge and more for the middle, kept so that the glass can change its
 /// shape or move over the same picture without blurring it again.
 pub struct Behind {
     pub px: Vec<u32>,
     soft: Vec<u32>,
+    edge: Vec<u32>,
     pub w: usize,
     pub h: usize,
     scale: f32,
@@ -166,7 +171,8 @@ impl Behind {
     pub fn new(mut px: Vec<u32>, w: usize, h: usize, scale: f32) -> Behind {
         px.resize(w * h, 0);
         let soft = soften(&px, w, h, (SOFT * scale).round() as usize);
-        Behind { px, soft, w, h, scale }
+        let edge = soften(&px, w, h, (EDGE * scale).round() as usize);
+        Behind { px, soft, edge, w, h, scale }
     }
 
     /// A sheet of glass over the part of the picture that begins at `left`, `top` and is `w` by `h` large. The
@@ -232,8 +238,8 @@ impl Behind {
                     let much = bend(deep, scale);
                     let near = 1. - deep / rim;
                     let (sx, sy) = ((left as f32 + x as f32 - nx * much).clamp(0., most_x as f32), (top as f32 + y as f32 - ny * much).clamp(0., most_y as f32));
-                    let (bent, under) = (self.sharp(sx, sy), parts(self.soft[sy as usize * self.w + sx as usize]));
-                    let crisp = CRISP * (near * 1.6).min(1.);
+                    let (bent, under) = (self.between(sx, sy), parts(self.soft[sy as usize * self.w + sx as usize]));
+                    let crisp = CRISP * near * near * (3. - 2. * near);
                     c = [0, 1, 2].map(|i| under[i] + (bent[i] - under[i]) * crisp);
                     // no words stand on the bent edge: dark glass may be clearer there. Light glass over something dark
                     // would only get a darker band
@@ -265,12 +271,12 @@ impl Behind {
         }
     }
 
-    /// The colour between four pixels of the picture.
-    fn sharp(&self, x: f32, y: f32) -> [f32; 3] {
+    /// The colour between four pixels of the picture for the edge.
+    fn between(&self, x: f32, y: f32) -> [f32; 3] {
         let (x0, y0) = (x as usize, y as usize);
         let (x1, y1) = ((x0 + 1).min(self.w - 1), (y0 + 1).min(self.h - 1));
         let (u, v) = (x - x0 as f32, y - y0 as f32);
-        let at = |x: usize, y: usize| parts(self.px[y * self.w + x]);
+        let at = |x: usize, y: usize| parts(self.edge[y * self.w + x]);
         let (a, b, c, d) = (at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1));
         [0, 1, 2].map(|i| (a[i] * (1. - u) + b[i] * u) * (1. - v) + (c[i] * (1. - u) + d[i] * u) * v)
     }
@@ -333,6 +339,16 @@ mod tests {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn the_edge_never_stretches_much() {
+        for scale in [1., 1.5, 2.] {
+            for i in 0..(RIM * scale) as i32 {
+                let at = |deep: f32| deep + bend(deep, scale);
+                assert!(at(i as f32 + 1.) - at(i as f32) >= 0.25);
             }
         }
     }
