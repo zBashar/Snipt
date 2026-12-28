@@ -541,7 +541,8 @@ pub fn tints(own: &Own, windows_dark: bool, windows_accent: (u32, u32), see_thro
     // the colour a style has when none was chosen
     let accent = own.colour.unwrap_or(match style.shape {
         Shape::Windows => of(windows_accent.1, windows_accent.0),
-        Shape::Mac => of(0x0A84FF, 0x007AFF),
+        // the blue Macs use behind chosen things: deep enough for white words, as they are there
+        Shape::Mac => of(0x1068E6, 0x0063E1),
         Shape::Aero => of(0x4FB3F0, 0x7CC6F5),
         Shape::Linux => of(0x7DCFFF, 0x2E5FA8),
         Shape::Kashkool => of(0xFF8A3D, 0xD97757),
