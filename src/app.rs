@@ -1069,6 +1069,12 @@ pub fn app_main(args: &[String]) -> i32 {
         }
         _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
         settings().load();
+        if settings().ran != update::version() {
+            // Windows remembers the pictures of programs: once per version it is told to look again
+            settings().ran = update::version();
+            settings().save();
+            SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+        }
         TASKBAR_CREATED.store(RegisterWindowMessageW(w!("TaskbarCreated")), Relaxed);
         let class = WNDCLASSW { lpfnWndProc: Some(main_proc), hInstance: instance(), lpszClassName: w!("SniptMain"), ..Default::default() };
         RegisterClassW(&class);

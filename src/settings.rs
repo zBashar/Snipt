@@ -53,6 +53,8 @@ pub struct Settings {
     pub start_menu: bool,
     /// Where Snipt last ran from, so its shortcuts can follow it.
     pub exe: String,
+    /// The version that ran last.
+    pub ran: String,
     /// Retires the on-screen tips after a few captures.
     pub captures: i32,
     /// Look for a new version once a day.
@@ -88,6 +90,7 @@ static SETTINGS: Ui<Settings> = Ui::new(Settings {
     video_mic: false,
     start_menu: false,
     exe: String::new(),
+    ran: String::new(),
     captures: 0,
     auto_update: true,
     test_versions: false,
@@ -203,6 +206,7 @@ impl Settings {
         self.again_key = read_int("againKey", self.again_key as i32) as u32;
         self.folder = read_text("folder");
         self.exe = read_text("exe");
+        self.ran = read_text("ran");
         if self.folder.is_empty() {
             self.folder = format!("{}\\Snipt", known_folder(&FOLDERID_Pictures).unwrap_or_else(|| "C:".into()));
         }
@@ -253,6 +257,7 @@ impl Settings {
             put("againKey", self.again_key as i32);
             put_text("folder", &self.folder);
             put_text("exe", &self.exe);
+            put_text("ran", &self.ran);
         }
     }
 }

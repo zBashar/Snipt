@@ -462,6 +462,7 @@ impl Surface {
     }
 
     /// SNIPT in heavy wide strokes to sit beside KASHKOOL. The I is a cut line, the way the site plays with its O.
+    /// The name, with the cut line in Snipt's own colour: the pink of its icon, in every style.
     pub fn wordmark(&self, x: f32, y: f32, height: f32, ink: Argb) {
         let f = FACTORIES.get();
         if f.wordmark.is_none() {
@@ -480,7 +481,7 @@ impl Surface {
             let old = place(rt, height / 32.0, x, y);
             rt.DrawGeometry(letters, self.brush(ink), 10.0, None);
             rt.FillGeometry(slope, self.brush(ink), None);
-            rt.DrawGeometry(cut, self.brush(accent()), 10.0, dashes);
+            rt.DrawGeometry(cut, self.brush(OWN), 10.0, dashes);
             rt.SetTransform(&old);
         }
     }
@@ -736,7 +737,10 @@ pub fn opposite(c: Argb) -> Argb {
     if luminance(c) > 0.5 { 0xFF070707 } else { 0xFFF2F2EE }
 }
 
-/// Orange in light, green in dark.
+/// Snipt's own colour, as in its icon.
+pub const OWN: Argb = 0xFFEE4F97;
+
+/// The colour of the style.
 pub fn accent() -> Argb {
     colours().accent
 }

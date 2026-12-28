@@ -454,7 +454,15 @@ pub fn machine_install(files: &[(String, Vec<u8>)], keep: bool) -> Done {
     if !make_task(&remover) {
         return Err("the task that keeps it up to date could not be made".into());
     }
+    fresh_icons();
     Ok(())
+}
+
+/// Windows remembers the pictures of programs. After new files it is told to look again, or the Start menu and the
+/// taskbar keep showing an icon the program no longer has. From the task, which runs where no desktop is, this may
+/// not reach the person's Explorer: the program says the same once itself when it first runs as a new version.
+pub fn fresh_icons() {
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) }
 }
 
 // ---------------------------------------------------------------- installing, the half for the person
@@ -513,6 +521,7 @@ pub fn install(files: &[(String, Vec<u8>)], start: Option<bool>) -> Done {
     reg_remove(HKEY_CURRENT_USER, &listed());
     // The Start menu of the whole PC has it now. One of the person's own with the same name would show it twice.
     _ = std::fs::remove_file(shortcut("APPDATA"));
+    fresh_icons();
     Ok(())
 }
 
