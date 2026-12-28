@@ -1,7 +1,7 @@
 # Third-party parts
 
 **Readex Pro** (the typeface inside the exe). SIL Open Font License 1.1, full text in
-[res/ReadexPro-OFL.txt](res/ReadexPro-OFL.txt). `res/ReadexPro-Medium-subset.ttf` is the Medium weight cut down to
+[res/ReadexPro-OFL.txt](res/ReadexPro-OFL.txt). `res/ReadexPro-Medium-subset.ttf` and `res/ReadexPro-SemiBold-subset.ttf` are the Medium and the SemiBold weight cut down to
 Latin and Arabic characters.
 
 **Lucide** (the icon shapes in `src/surface.cpp`, some redrawn). ISC License:

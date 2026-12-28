@@ -113,8 +113,10 @@ pub struct Widget {
     /// Leaving only until it is shown again, not for good.
     hiding: bool,
     /// What is behind the menu, blurred, and which part of the screen that is: enough for it folded and unfolded.
-    glass: Option<Image>,
+    glass: Option<crate::glass::Ground>,
     glass_area: Rect,
+    /// The buttons drawn now lie on a piece they share.
+    tracked: bool,
     /// Tells whether the screen behind has changed since.
     glass_mark: u64,
     /// Being carried by its header right now.
@@ -150,6 +152,7 @@ impl Widget {
             hiding: false,
             glass: None,
             glass_area: Rect::default(),
+            tracked: false,
             glass_mark: 0,
             dragged: false,
             glass_at: 0.0,
@@ -210,12 +213,28 @@ impl Widget {
         level.now
     }
 
+    /// Liquid glass gives way as soon as it is pressed, not only when it is let go: to 97 % of its size.
+    fn given(&self, at: Rect, held: bool) -> Rect {
+        if !(held && crate::glass::liquid() && anim::sliding()) {
+            return at;
+        }
+        at.grow(-1.max((at.w().min(self.px(80.0)) as f32 * (1.0 - crate::lens::PRESS.0) / 2.0).round() as i32))
+    }
+
+    /// Buttons that belong together share one piece on liquid glass: it is drawn first, and they lie on it bare.
+    fn track(&mut self, area: Rect) {
+        if crate::glass::liquid() {
+            self.back.cell(&self.flip(area), colours().panel);
+            self.tracked = true;
+        }
+    }
+
     fn icon_button(&mut self, r: Rect, icon: Icon, id: i32, active: bool) {
         let c = colours();
         let at = self.flip(r);
         let held = self.hot == id && self.pressed == id;
         let on = self.towards(id, active).max(if held { 1.0 } else { 0.0 });
-        self.back.cell(&at, anim::blend(anim::blend(c.panel, c.raise, self.lit(id)), c.accent, on));
+        self.back.cell(&self.given(at, held), anim::blend(anim::blend(c.panel, c.raise, self.lit(id)), c.accent, on));
         // held down, it gives a little under the finger
         self.back.draw(icon, &at.shift(0, if held { self.px(1.0) } else { 0 }), 16.0 * self.scale, anim::blend(c.ink, c.accent_ink, on));
         self.ring(r, id);
@@ -227,7 +246,8 @@ impl Widget {
         let at = self.flip(r);
         let held = self.hot == id && self.pressed == id;
         let on = self.towards(id, active).max(if held { 1.0 } else { 0.0 });
-        self.back.cell(&at, anim::blend(anim::blend(c.panel, c.raise, self.lit(id)), c.accent, on));
+        let ground = if self.tracked { c.clear } else { c.panel };
+        self.back.cell(&self.given(at, held), anim::blend(anim::blend(ground, c.raise, self.lit(id)), c.accent, on));
         self.back.write(text, &at.grow(-self.px(4.0)).shift(0, if held { self.px(1.0) } else { 0 }), (if face == Face::Mono { 12.0 } else { 12.5 }) * self.scale, anim::blend(c.ink, c.accent_ink, on), Align::Centre, face, false);
         self.ring(r, id);
         self.zones.push((at, id));
@@ -249,8 +269,10 @@ impl Widget {
     fn pair(&mut self, area: Rect, first: &str, second: &str, second_on: bool, first_id: i32, second_id: i32) {
         let a = measure(first, rules::LABEL * self.scale, Face::Ui).w + self.px(20.0);
         let b = measure(second, rules::LABEL * self.scale, Face::Ui).w + self.px(20.0);
+        self.track(bx(area.right - a - b + 1, area.top, a + b - 1, area.h()));
         self.button(bx(area.right - a - b + 1, area.top, a, area.h()), first, first_id, !second_on, Face::Ui);
         self.button(bx(area.right - b, area.top, b, area.h()), second, second_id, second_on, Face::Ui);
+        self.tracked = false;
     }
 
     /// Square, like everything on the site: an ink track with a block that turns orange when it is on.
@@ -261,7 +283,7 @@ impl Widget {
         // The block slides across, a little wider on the way, and the colour comes with it
         let t = self.towards(id, on);
         let across = if anim::sliding() { t } else if on { 1.0 } else { 0.0 }; // the colour may fade; the block travels only if Windows lets things move
-        self.back.cell(&at, anim::blend(anim::blend(c.bg, c.raise, self.lit(id)), c.accent, t));
+        self.back.cell(&at, anim::blend(anim::blend(if crate::glass::liquid() { c.panel } else { c.bg }, c.raise, self.lit(id)), c.accent, t));
         let knob = self.px(16.0);
         let inset = (track.h() - knob) / 2;
         let stretch = (self.px(4.0) as f32 * (1.0 - (2.0 * across - 1.0).abs())).round() as i32;
@@ -277,7 +299,7 @@ impl Widget {
         if id != NONE {
             let lit = self.lit(id);
             if lit > 0.0 {
-                self.back.fill(&bx(1, *y, row.w() - 2, row.h()), anim::blend(c.clear, c.raise, lit));
+                self.back.wash(&bx(1, *y, row.w() - 2, row.h()), anim::blend(c.clear, c.raise, lit), self.px(4.0) - 1);
             }
         }
         self.back.fill(&bx(self.px(rules::EDGE), *y, row.w() - self.px(2.0 * rules::EDGE), 1), c.soft);
@@ -313,11 +335,15 @@ impl Widget {
             self.take_glass();
         }
         let origin = place_at_home(&self.home, self.shown(), &self.screen);
-        self.back.ground(None, c.panel); // under it all, wherever the glass does not reach
-        match self.glass.as_ref().filter(|_| crate::glass::on()) {
-            Some(glass) => self.back.draw_image(glass, &bx(self.glass_area.left - origin.left, self.glass_area.top - origin.top, glass.w, glass.h)),
-            None => {}
+        self.back.ground(None, c.panel, scale); // under it all, wherever the glass does not reach
+        // the glass is as large as what shows of the menu now, though the rest of it is drawn already
+        let shown = if self.hwnd.is_invalid() { size } else { self.shown() };
+        if let Some(glass) = self.glass.as_mut().filter(|_| crate::glass::on()) {
+            glass.lay(&self.back, point(origin.left - self.glass_area.left, origin.top - self.glass_area.top), shown, scale);
         }
+        crate::glass::outline(self.hwnd, shown, scale);
+        let liquid = crate::glass::liquid();
+        let inset = self.px(4.0);
 
         // Header, on graph paper
         let header = self.px(HEADER);
@@ -355,13 +381,15 @@ impl Widget {
             let lit = self.beside && self.mode == tile.command;
             let over = if lit { 0.0 } else { self.lit(id).max(if self.focus == id { 1.0 } else { 0.0 }) };
             if lit {
-                self.back.fill(&at, c.accent);
+                self.back.wash(&at, c.accent, inset);
             } else if over > 0.0 {
-                self.back.fill(&at, anim::blend(c.clear, c.raise, over));
+                self.back.wash(&at, anim::blend(c.clear, c.raise, over), inset);
             }
             let icon = self.flip(bx(cell.left + self.px(10.0), y + (tile_height - self.px(28.0)) / 2, self.px(28.0), self.px(28.0)));
-            self.back.fill(&icon, anim::blend(c.ink, c.accent, over));
-            self.back.fill(&icon.grow(-1), anim::blend(tile.tint.fill(), c.accent, over));
+            if !liquid {
+                self.back.fill(&icon, anim::blend(c.ink, c.accent, over));
+            }
+            self.back.wash(&icon.grow(if liquid { 0 } else { -1 }), anim::blend(tile.tint.fill(), c.accent, over), 0);
             self.back.draw(tile.icon, &icon, 16.0 * scale, anim::blend(tile.tint.line(), c.accent_ink, over));
             self.back.write(l(tile.name), &self.flip(rect(cell.left + self.px(44.0), y, cell.right - self.px(4.0), y + tile_height)), rules::LABEL * scale, if lit { c.accent_ink } else { c.ink }, start, Face::Ui, true);
             if column != 0 {
@@ -380,15 +408,17 @@ impl Widget {
             let chosen = self.beside && self.mode == Command::Video;
             let over = if chosen { 0.0 } else { self.lit(VIDEO).max(if self.focus == VIDEO { 1.0 } else { 0.0 }) };
             if chosen {
-                self.back.fill(&rect(1, row.top, row.right - 1, row.bottom - 1), c.accent);
+                self.back.wash(&rect(1, row.top, row.right - 1, row.bottom - 1), c.accent, inset - 1);
             } else if over > 0.0 {
-                self.back.fill(&rect(1, row.top, row.right - 1, row.bottom - 1), anim::blend(c.clear, c.raise, over));
+                self.back.wash(&rect(1, row.top, row.right - 1, row.bottom - 1), anim::blend(c.clear, c.raise, over), inset - 1);
             }
             self.zones.push((row, VIDEO));
             let icon = self.flip(bx(self.px(10.0), y + (video_height - self.px(28.0)) / 2, self.px(28.0), self.px(28.0)));
             let lit = if chosen { 0.0 } else if rolling { 1.0 } else { over };
-            self.back.fill(&icon, anim::blend(c.ink, c.accent, lit));
-            self.back.fill(&icon.grow(-1), anim::blend(ORANGE.fill(), c.accent, lit));
+            if !liquid {
+                self.back.fill(&icon, anim::blend(c.ink, c.accent, lit));
+            }
+            self.back.wash(&icon.grow(if liquid { 0 } else { -1 }), anim::blend(ORANGE.fill(), c.accent, lit), 0);
             self.back.draw(if rolling { Icon::StopSquare } else { Icon::Video }, &icon, 16.0 * scale, anim::blend(ORANGE.line(), c.accent_ink, lit));
             const LINES: [i32; 3] = [1080, 1440, 2160];
             let using = crate::video::video_lines(&self.screen);
@@ -399,15 +429,17 @@ impl Widget {
             let mut left = size.w - self.px(rules::EDGE) - total;
             self.back.say(l(if rolling { S::StopRecording } else { S::RecordVideo }), &self.flip(rect(self.px(46.0), y + self.px(6.0), left - self.px(6.0), y + self.px(27.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.ink }, start);
             self.back.say(if settings().replace_snipping_tool { "Win+Shift+R" } else { "MP4, 60 fps" }, &self.flip(rect(self.px(46.0), y + self.px(25.0), left - self.px(6.0), y + self.px(43.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.muted }, start);
+            self.track(bx(left, y + (video_height - height) / 2, total, height));
             for i in 0..3 {
                 let cell = bx(left, y + (video_height - height) / 2, widths[i], height);
                 self.button(cell, &names[i], LINES_FIRST + i as i32, using == LINES[i], Face::Ui);
                 if chosen && using == LINES[i] {
-                    self.back.fill(&self.flip(cell), c.ink); // orange on orange would not show
+                    self.back.wash(&self.flip(cell), c.ink, 0); // orange on orange would not show
                     self.back.say(&names[i], &self.flip(cell).grow(-self.px(4.0)), rules::LABEL * scale, if luminance(c.ink) > 0.5 { 0xFF070707 } else { 0xFFF2F2EE }, Align::Centre);
                 }
                 left += widths[i] - 1;
             }
+            self.tracked = false;
             y += video_height;
             self.back.fill(&bx(0, y - 1, size.w, 1), c.line);
         }
@@ -449,9 +481,11 @@ impl Widget {
         let h = self.px(26.0);
         let left = size.w - self.px(rules::EDGE) - none - 2 * each + 2;
         let by = y + (delay_height - h) / 2;
+        self.track(bx(left, by, none + 2 * each - 2, h));
         self.button(bx(left, by, none, h), l(S::Now), DELAY_FIRST, self.delay == 0, Face::Ui);
         self.button(bx(left + none - 1, by, each, h), if arabic { "3 ث" } else { "3 s" }, DELAY_FIRST + 1, self.delay == 3, Face::Ui);
         self.button(bx(left + none + each - 2, by, each, h), if arabic { "5 ث" } else { "5 s" }, DELAY_FIRST + 2, self.delay == 5, Face::Ui);
+        self.tracked = false;
         y += delay_height;
 
         if size.h > self.px(CLOSED) {
@@ -484,8 +518,10 @@ impl Widget {
             let a = self.row(&mut y, S::AddShortcut, None, NONE, 0);
             let one = measure(l(S::StartMenu), rules::LABEL * scale, Face::Ui).w + self.px(20.0);
             let two = measure(l(S::Desktop), rules::LABEL * scale, Face::Ui).w + self.px(20.0);
+            self.track(bx(a.right - one - two + 1, a.top, one + two - 1, a.h()));
             self.button(bx(a.right - one - two + 1, a.top, one, a.h()), l(S::StartMenu), START_LINK, has_shortcut(Place::StartMenu), Face::Ui);
             self.button(bx(a.right - two, a.top, two, a.h()), l(S::Desktop), DESKTOP_LINK, has_shortcut(Place::Desktop), Face::Ui);
+            self.tracked = false;
             let ready = app::update_is_ready();
             let news = app::update_note();
             let act = l(if ready { S::Restart } else { S::CheckNow });
@@ -503,10 +539,14 @@ impl Widget {
             let step = a.h();
             // the arrows point the way the eye reads
             let (before, next) = if arabic { ("\u{203A}", "\u{2039}") } else { ("\u{2039}", "\u{203A}") };
+            self.track(bx(a.right - self.px(160.0), a.top, self.px(160.0), a.h()));
             self.button(bx(a.right - self.px(160.0), a.top, step, a.h()), before, STYLE_BEFORE, false, Face::Ui);
             self.button(bx(a.right - step, a.top, step, a.h()), next, STYLE_NEXT, false, Face::Ui);
             let name = bx(a.right - self.px(160.0) + step - 1, a.top, self.px(160.0) - 2 * step + 2, a.h());
-            self.back.cell(&self.flip(name), c.panel);
+            if !self.tracked {
+                self.back.cell(&self.flip(name), c.panel);
+            }
+            self.tracked = false;
             self.back.write(own.style().name, &self.flip(name), rules::LABEL * scale, c.ink, Align::Centre, Face::Ui, false);
             // its colours, in one line: the style's own first
             {
@@ -547,7 +587,7 @@ impl Widget {
             // Quit
             let quit = bx(0, y, size.w, size.h - y);
             let over = self.lit(QUIT).max(if self.focus == QUIT { 1.0 } else { 0.0 });
-            self.back.fill(&quit, anim::blend(c.strong, c.accent, over));
+            self.back.wash(&quit, anim::blend(c.strong, c.accent, over), self.px(8.0));
             self.back.say(l(S::Quit), &quit, rules::BODY * scale, anim::blend(c.on_strong, c.accent_ink, over), Align::Centre);
             self.zones.push((quit, QUIT));
         }
@@ -628,7 +668,7 @@ impl Widget {
         if self.glass.is_some() && area == self.glass_area && mark == self.glass_mark {
             return false; // the same as before: nothing to make again
         }
-        (self.glass, self.glass_area, self.glass_mark) = (Some(crate::glass::frost(&seen)), area, mark);
+        (self.glass, self.glass_area, self.glass_mark) = (Some(crate::glass::Ground::new(&seen, self.scale)), area, mark);
         true
     }
 
@@ -849,7 +889,7 @@ impl Window for Widget {
                 let dc = BeginPaint(hwnd, &mut paint);
                 self.back.present(dc, &Rect::of(paint.rcPaint));
                 let shown = self.shown();
-                if shown.h < self.back.h {
+                if shown.h < self.back.h && !crate::glass::liquid() {
                     // still unfolding: the frame closes at the bottom of what is there so far
                     let ink = if crate::glass::on() { 0xFF808080 } else { colours().ink };
                     let brush = CreateSolidBrush(COLORREF((ink >> 16 & 255) | (ink & 0xFF00) | (ink & 255) << 16));

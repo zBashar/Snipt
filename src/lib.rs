@@ -15,6 +15,7 @@ pub mod hdr;
 pub mod history;
 pub mod icons;
 pub mod kit;
+pub mod lens;
 pub mod late;
 pub mod longpage;
 pub mod ocr;

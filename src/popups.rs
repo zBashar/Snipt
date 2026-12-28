@@ -81,7 +81,7 @@ pub struct Toast {
     glow: [Level; 9],
     motion: Motion,
     /// What is behind it, blurred.
-    pub(crate) glass: Option<Image>,
+    pub(crate) glass: Option<crate::glass::Ground>,
 }
 
 static TOAST: Ui<Option<Box<Toast>>> = Ui::new(None);
@@ -150,10 +150,10 @@ impl Toast {
             return;
         }
         self.zones.clear();
-        if crate::glass::on() && self.glass.as_ref().is_none_or(|g| g.w < size.w || g.h < size.h) {
+        if crate::glass::on() && self.glass.as_ref().is_none_or(|g| !g.covers(size)) {
             // not shown by show_toast, or grown since: look again
             let at = if self.hwnd.is_invalid() { bx(0, 0, size.w, size.h) } else { let r = window_rect(self.hwnd); bx(r.left, r.top, size.w, size.h) };
-            self.glass = crate::glass::behind(at);
+            self.glass = crate::glass::behind(at, self.scale);
         }
         let arabic = settings().arabic;
         let flip = |r: Rect| if arabic { rect(size.w - r.right, r.top, size.w - r.left, r.bottom) } else { r };
@@ -163,22 +163,28 @@ impl Toast {
         let note = &self.note;
         self.back.begin(None);
         let back = &mut self.back;
-        back.ground(self.glass.as_ref(), c.panel);
+        back.ground(self.glass.as_mut(), c.panel, scale);
+        crate::glass::outline(self.hwnd, size, scale);
+        let liquid = crate::glass::liquid();
         let tile = flip(bx(px(12.0), px(12.0), px(44.0), px(44.0)));
         let wait = note.kind == ToastKind::Wait;
-        back.fill(&tile, c.ink);
+        if !liquid {
+            back.fill(&tile, c.ink);
+        }
         if let Some(image) = &note.image {
             // A square cut from the middle of the capture, scaled down.
             let side = tile.w() - 2;
             let take = image.w.min(image.h);
             let middle = bx((image.w - take) / 2, if image.h > image.w * 2 { 0 } else { (image.h - take) / 2 }, take, take);
             if let Some(square) = crop(image, middle) {
-                back.draw_image(&shrink_to(&square, side, side), &tile.grow(-1));
+                let small = shrink_to(&square, side, side);
+                // concentric with the sheet it lies on
+                if liquid { back.draw_image_round(&small, &tile, crate::lens::inner(crate::glass::round(scale), px(12.0) as f32)) } else { back.draw_image(&small, &tile.grow(-1)) }
             }
         } else {
             let (bad, video, link) = (note.kind == ToastKind::Problem, !note.file.is_empty(), !note.link.is_empty());
             let swatch = self.swatch;
-            back.fill(&tile.grow(-1), if swatch != 0 { swatch } else if wait { c.accent } else if bad { PINK.fill() } else if video { ORANGE.fill() } else if link { CYAN.fill() } else { GREEN.fill() });
+            back.wash(&tile.grow(if liquid { 0 } else { -1 }), if swatch != 0 { swatch } else if wait { c.accent } else if bad { PINK.fill() } else if video { ORANGE.fill() } else if link { CYAN.fill() } else { GREEN.fill() }, 0);
             if wait {
                 back.write(&note.text, &tile, (if note.text.chars().count() > 2 { 14.0 } else { 22.0 }) * scale, INK, Align::Centre, Face::Ui, false);
             } else if swatch == 0 {
@@ -442,7 +448,7 @@ pub fn show_toast(note: Note) {
     open_window(this, WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, WS_POPUP, place, "Snipt note");
     crate::widget::hide_from_captures(toast.hwnd); // so it never shows up in the next capture
     round_window(toast.hwnd, true);
-    toast.glass = if crate::glass::on() { crate::glass::behind(place) } else { None };
+    toast.glass = if crate::glass::on() { crate::glass::behind(place, toast.scale) } else { None };
     toast.render();
     if replaces {
         toast.motion.stay(toast.hwnd, place);

@@ -20,14 +20,18 @@ struct Factories {
     wic: Option<IWICImagingFactory>,
     fonts: Option<IDWriteFontCollection1>,
     ui_family: Vec<u16>,
+    /// The heavier cut, and its name.
+    heavy: Option<(IDWriteFontCollection1, Vec<u16>)>,
     round: Option<ID2D1StrokeStyle>,
     icons: [Option<ID2D1PathGeometry>; ICON_COUNT],
     wordmark: Option<(ID2D1PathGeometry, ID2D1PathGeometry, ID2D1PathGeometry, ID2D1StrokeStyle)>,
 }
-static FACTORIES: Ui<Factories> = Ui::new(Factories { d2d: None, dwrite: None, wic: None, fonts: None, ui_family: Vec::new(), round: None, icons: [const { None }; ICON_COUNT], wordmark: None });
+static FACTORIES: Ui<Factories> = Ui::new(Factories { d2d: None, dwrite: None, wic: None, fonts: None, ui_family: Vec::new(), heavy: None, round: None, icons: [const { None }; ICON_COUNT], wordmark: None });
 
 /// Readex Pro is stored inside the exe, so nothing has to be installed for it to show.
 static READEX: &[u8] = include_bytes!("../res/ReadexPro-Medium-subset.ttf");
+/// A step heavier, for words that stand on liquid glass.
+static READEX_HEAVY: &[u8] = include_bytes!("../res/ReadexPro-SemiBold-subset.ttf");
 
 pub fn d2d() -> ID2D1Factory {
     let f = FACTORIES.get();
@@ -50,11 +54,11 @@ pub fn new_wic() -> Option<IWICImagingFactory> {
     unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok() }
 }
 
-fn load_font(dwrite: &IDWriteFactory5) -> Option<(IDWriteFontCollection1, Vec<u16>)> {
+fn load_font(dwrite: &IDWriteFactory5, bytes: &'static [u8]) -> Option<(IDWriteFontCollection1, Vec<u16>)> {
     unsafe {
         let loader = dwrite.CreateInMemoryFontFileLoader().ok()?;
         dwrite.RegisterFontFileLoader(&loader).ok()?;
-        let file = loader.CreateInMemoryFontFileReference(dwrite, READEX.as_ptr() as *const _, READEX.len() as u32, None).ok()?;
+        let file = loader.CreateInMemoryFontFileReference(dwrite, bytes.as_ptr() as *const _, bytes.len() as u32, None).ok()?;
         let builder = dwrite.CreateFontSetBuilder().ok()?;
         builder.AddFontFile(&file).ok()?;
         let set = builder.CreateFontSet().ok()?;
@@ -73,10 +77,11 @@ pub fn dwrite() -> IDWriteFactory5 {
     if f.dwrite.is_none() {
         let made = unsafe { DWriteCreateFactory::<IDWriteFactory5>(DWRITE_FACTORY_TYPE_SHARED).ok() };
         f.ui_family = wide("Segoe UI Semibold");
-        if let Some((fonts, name)) = made.as_ref().and_then(load_font) {
+        if let Some((fonts, name)) = made.as_ref().and_then(|d| load_font(d, READEX)) {
             f.fonts = Some(fonts);
             f.ui_family = name;
         }
+        f.heavy = made.as_ref().and_then(|d| load_font(d, READEX_HEAVY));
         f.dwrite = made;
     }
     f.dwrite.clone().expect("DirectWrite")
@@ -141,12 +146,15 @@ pub fn layout_wide(text: &[u16], size: f32, face: Face, max_width: f32, wrap: bo
     let factory = dwrite();
     let f = FACTORIES.get();
     let ui = face == Face::Ui;
+    // on liquid glass a step heavier, so that the words hold over whatever shows through
+    let heavy = if ui && crate::glass::liquid() { f.heavy.as_ref() } else { None };
+    let (fonts, family) = heavy.map_or((f.fonts.as_ref(), &f.ui_family), |h| (Some(&h.0), &h.1));
     unsafe {
         let format = factory
             .CreateTextFormat(
-                if ui { PCWSTR(f.ui_family.as_ptr()) } else { w!("Consolas") },
-                if ui { f.fonts.as_ref().and_then(|c| c.cast::<IDWriteFontCollection>().ok()) } else { None }.as_ref(),
-                if ui { DWRITE_FONT_WEIGHT_MEDIUM } else { DWRITE_FONT_WEIGHT_NORMAL },
+                if ui { PCWSTR(family.as_ptr()) } else { w!("Consolas") },
+                if ui { fonts.and_then(|c| c.cast::<IDWriteFontCollection>().ok()) } else { None }.as_ref(),
+                if heavy.is_some() { DWRITE_FONT_WEIGHT_SEMI_BOLD } else if ui { DWRITE_FONT_WEIGHT_MEDIUM } else { DWRITE_FONT_WEIGHT_NORMAL },
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
                 size,
@@ -352,9 +360,10 @@ impl Surface {
     }
 
     /// The ground of a whole window: the glass, or the flat colour where there is none.
-    pub fn ground(&self, glass: Option<&Image>, flat: Argb) {
+    pub fn ground(&self, glass: Option<&mut crate::glass::Ground>, flat: Argb, scale: f32) {
+        let size = Size { w: self.w, h: self.h };
         match glass.filter(|_| crate::glass::on()) {
-            Some(glass) if glass.w >= self.w && glass.h >= self.h => self.draw_image(glass, &bx(0, 0, glass.w, glass.h)),
+            Some(glass) if glass.covers(size) => glass.lay(self, point(0, 0), size, scale),
             // without the picture the see-through colours need something under them all the same
             _ if crate::glass::on() => self.fill(&bx(0, 0, self.w, self.h), 0xFF000000 | crate::style::look().ground),
             _ => self.fill(&bx(0, 0, self.w, self.h), flat),
@@ -362,11 +371,35 @@ impl Surface {
     }
 
     /// The ground again, in one part of the window: for a band that is drawn over what scrolls beneath it.
-    pub fn ground_in(&self, glass: Option<&Image>, flat: Argb, part: &Rect) {
+    pub fn ground_in(&self, glass: Option<&mut crate::glass::Ground>, flat: Argb, scale: f32, part: &Rect) {
         unsafe {
             self.target().PushAxisAlignedClip(&rect_f(part), D2D1_ANTIALIAS_MODE_ALIASED);
-            self.ground(glass, flat);
+            self.ground(glass, flat, scale);
             self.target().PopAxisAlignedClip();
+        }
+    }
+
+    /// What lights up under the mouse or shows what is chosen: the whole of `r`, and on liquid glass a round piece
+    /// of light a little inside it.
+    pub fn wash(&self, r: &Rect, colour: Argb, inset: i32) {
+        if crate::glass::liquid() { self.block(&r.grow(-inset), colour) } else { self.fill(r, colour) }
+    }
+
+    /// A picture with round corners.
+    pub fn draw_image_round(&self, image: &Image, at: &Rect, round: f32) {
+        let Some(pixels) = self.bitmap_of(image, D2D1_ALPHA_MODE_IGNORE) else { return };
+        unsafe {
+            let Ok(brush) = self.target().CreateBitmapBrush(&pixels, None, None) else { return };
+            let (x, y) = (at.w() as f32 / image.w.max(1) as f32, at.h() as f32 / image.h.max(1) as f32);
+            brush.SetTransform(&Matrix3x2 { m11: x, m12: 0.0, m21: 0.0, m22: y, m31: at.left as f32, m32: at.top as f32 });
+            self.target().FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: rect_f(at), radiusX: round, radiusY: round }, &brush);
+        }
+    }
+
+    /// A sheet of glass with nothing outside its corners.
+    pub fn draw_sheet(&self, sheet: &Image, at: &Rect) {
+        if let Some(pixels) = self.bitmap_of(sheet, D2D1_ALPHA_MODE_PREMULTIPLIED) {
+            unsafe { self.target().DrawBitmap(&pixels, Some(&rect_f(at)), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None) };
         }
     }
 
@@ -423,6 +456,9 @@ impl Surface {
 
     /// The site's graph paper.
     pub fn paper(&self, r: &Rect, scale: f32) {
+        if crate::glass::liquid() {
+            return; // one clear sheet, with nothing printed on it
+        }
         let c = colours();
         self.fill(r, c.bg);
         let step = (16.0 * scale).round() as i32;
@@ -439,7 +475,7 @@ impl Surface {
     }
 
     pub fn draw(&self, icon: Icon, b: &Rect, size: f32, colour: Argb) {
-        self.draw_stroked(icon, b, size, colour, 1.75);
+        self.draw_stroked(icon, b, size, colour, if crate::glass::liquid() { crate::lens::STROKE } else { 1.75 });
     }
 
     pub fn draw_stroked(&self, icon: Icon, b: &Rect, size: f32, colour: Argb, stroke: f32) {
@@ -679,20 +715,21 @@ fn palette(glass: bool) -> &'static Palette {
     let square = t.shape == crate::kit::Shape::Kashkool;
     let made = if glass {
         // On glass the same names are mostly see-through: they are laid over the blurred picture, never over each other's flat colour.
-        let liquid = t.back == 7;
+        let (mac, liquid) = (t.back == 7, t.back == 8);
         Palette {
-            bg: if t.dark { 0x40000000 } else { 0x16000000 },
-            panel: if liquid { sheer(t.card) } else if t.dark { 0x17FFFFFF } else { 0x66FFFFFF },
-            raise: if liquid { sheer(t.selected) } else if t.dark { 0x2AFFFFFF } else { 0xB3FFFFFF },
+            // liquid glass is one sheet: no bands and no lines on it, only the faint one between rows
+            bg: if liquid { 0x00FFFFFF } else if t.dark { 0x40000000 } else { 0x16000000 },
+            panel: if mac || liquid { sheer(t.card) } else if t.dark { 0x17FFFFFF } else { 0x66FFFFFF },
+            raise: if mac || liquid { sheer(t.selected) } else if t.dark { 0x2AFFFFFF } else { 0xB3FFFFFF },
             soft: if t.dark { 0x12FFFFFF } else { 0x14000000 },
             ink: if t.dark { 0xFFF2F2EE } else { 0xFF0D0D0D },
-            muted: if t.dark { 0xFFC4C4BE } else { 0xFF454540 },
+            muted: if liquid { sheer(t.dim) } else if t.dark { 0xFFC4C4BE } else { 0xFF454540 },
             accent: solid(t.accent),
             accent_ink: solid(t.on_accent),
-            line: if t.dark { 0x2BFFFFFF } else { 0x30000000 },
+            line: if liquid { 0x00FFFFFF } else if t.dark { 0x2BFFFFFF } else { 0x30000000 },
             clear: 0x00FFFFFF,
-            strong: if t.dark { 0x29FFFFFF } else { 0xD90D0D0D },
-            on_strong: 0xFFF2F2EE,
+            strong: if liquid { sheer(t.card) } else if t.dark { 0x29FFFFFF } else { 0xD90D0D0D },
+            on_strong: if liquid && !t.dark { 0xFF0D0D0D } else { 0xFFF2F2EE },
         }
     } else {
         let over = |c: crate::kit::Tint| solid(c.over(t.sheet));

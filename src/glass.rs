@@ -8,8 +8,11 @@
 
 use crate::base::*;
 use crate::capture::{PRETEND_SCREEN, grab_plain};
+use crate::lens::Behind;
 use crate::settings::settings;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, GetWindowRgnBox, RGN_OR, SetWindowRgn};
 
 /// Set when Windows refused to keep a window out of pictures of the screen (before Windows 10 of 2020). Glass would
 /// then show the window inside itself, so it stays off.
@@ -27,6 +30,107 @@ pub fn allowed() -> bool {
 /// Is glass in use: it may be, and the chosen style is one of glass.
 pub fn on() -> bool {
     allowed() && crate::style::look().glass
+}
+
+/// Is it the style of liquid glass: one sheet that bends what is behind it at its edge (`lens.rs`).
+pub fn liquid() -> bool {
+    allowed() && crate::style::look().back == 8
+}
+
+/// The corners of a sheet that is a window of its own.
+pub fn round(scale: f32) -> f32 {
+    crate::style::look().panel_radius * scale
+}
+
+/// What a window lies over, kept to draw its glass from.
+pub enum Ground {
+    /// Blurred and tinted, ready to be laid under everything.
+    Frost(Image),
+    /// Liquid glass follows the outline of the window, so it is drawn for every size: the last one is kept.
+    Liquid(Box<(Behind, Option<(Rect, bool, Image)>)>),
+}
+
+impl Ground {
+    pub fn new(seen: &Image, scale: f32) -> Ground {
+        if liquid() { Ground::Liquid(Box::new((Behind::new(seen.px.clone(), seen.w.max(0) as usize, seen.h.max(0) as usize, scale), None))) } else { Ground::Frost(frost(seen)) }
+    }
+
+    /// Lays the glass under a window of `size` that begins at `from` in the picture.
+    pub fn lay(&mut self, back: &crate::surface::Surface, from: Point, size: Size, scale: f32) {
+        match self {
+            Ground::Frost(image) => back.draw_image(image, &bx(-from.x, -from.y, image.w, image.h)),
+            Ground::Liquid(kept) => {
+                let (at, dark) = (bx(from.x, from.y, size.w, size.h), settings().dark);
+                if kept.1.as_ref().is_none_or(|k| k.0 != at || k.1 != dark) {
+                    kept.1 = Some((at, dark, sheet(&kept.0, at, round(scale), true)));
+                }
+                if let Some((_, _, image)) = &kept.1 {
+                    back.draw_image(image, &bx(0, 0, image.w, image.h));
+                }
+            }
+        }
+    }
+
+    pub fn covers(&self, size: Size) -> bool {
+        let (w, h) = match self {
+            Ground::Frost(image) => (image.w, image.h),
+            Ground::Liquid(kept) => (kept.0.w as i32, kept.0.h as i32),
+        };
+        w >= size.w && h >= size.h
+    }
+}
+
+/// One sheet over the part `at` of what is behind.
+fn sheet(behind: &Behind, at: Rect, round: f32, solid: bool) -> Image {
+    let mut image = Image::new(at.w(), at.h());
+    image.px = behind.sheet((at.left, at.top), (at.w().max(0) as usize, at.h().max(0) as usize), round, &crate::style::look(), solid);
+    image
+}
+
+/// The sheets under groups of buttons that lie in the picture `shot`, with nothing outside their corners.
+pub fn sheets(shot: &Image, groups: &[Rect], round: f32, scale: f32) -> Vec<Option<Image>> {
+    let near = (crate::lens::BEND * scale).ceil() as i32 + 1;
+    groups
+        .iter()
+        .map(|g| {
+            let around = g.grow(near).clip(&bx(0, 0, shot.w, shot.h));
+            let cut = crop(shot, around)?;
+            let behind = Behind::new(cut.px.clone(), cut.w as usize, cut.h as usize, scale);
+            Some(sheet(&behind, g.shift(-around.left, -around.top), round, false))
+        })
+        .collect()
+}
+
+/// Gives the window the outline of the sheet, or takes it away again in the other styles.
+pub fn outline(hwnd: HWND, size: Size, scale: f32) {
+    if hwnd.is_invalid() {
+        return;
+    }
+    unsafe {
+        let mut had = RECT::default();
+        let cut_out = GetWindowRgnBox(hwnd, &mut had).0 != 0;
+        if !liquid() {
+            if cut_out {
+                SetWindowRgn(hwnd, None, true);
+            }
+            return;
+        }
+        if cut_out && (had.right, had.bottom) == (size.w, size.h) {
+            return;
+        }
+        let all = CreateRectRgn(0, 0, 0, 0);
+        let cut = crate::lens::cut(size.w.max(0) as usize, size.h.max(0) as usize, round(scale));
+        let mut y = 0;
+        while y < cut.len() {
+            // rows that are cut in as far as each other are one piece
+            let many = cut[y..].iter().take_while(|c| **c == cut[y]).count();
+            let piece = CreateRectRgn(cut[y] as i32, y as i32, size.w - cut[y] as i32, (y + many) as i32);
+            CombineRgn(Some(all), Some(all), Some(piece), RGN_OR);
+            _ = DeleteObject(piece.into());
+            y += many;
+        }
+        SetWindowRgn(hwnd, Some(all), true); // the window owns it from here on
+    }
 }
 
 /// How much smaller the picture is while it is blurred. Blurring is what costs time, and a blurred picture has no
@@ -47,16 +151,16 @@ pub fn seen(area: Rect) -> Option<ImageRef> {
 /// A number that changes when the picture does: enough to tell whether the glass has to be made again.
 pub fn mark(seen: &Image) -> u64 {
     let look = crate::style::look();
-    let mut sum = 0xcbf29ce484222325u64 ^ settings().dark as u64 ^ (look.pane.rgb as u64) << 8 ^ (look.pane.a.to_bits() as u64) << 32;
+    let mut sum = 0xcbf29ce484222325u64 ^ settings().dark as u64 ^ (look.back as u64) << 4 ^ (look.pane.rgb as u64) << 8 ^ (look.pane.a.to_bits() as u64) << 32;
     for p in seen.px.iter().step_by(7) {
         sum = (sum ^ *p as u64).wrapping_mul(0x100000001b3);
     }
     sum
 }
 
-/// The ground for a window that covers `area` of the screen: what is behind it, blurred and tinted.
-pub fn behind(area: Rect) -> Option<Image> {
-    seen(area).map(|seen| frost(&seen))
+/// The ground for a window that covers `area` of the screen.
+pub fn behind(area: Rect, scale: f32) -> Option<Ground> {
+    seen(area).map(|seen| Ground::new(&seen, scale))
 }
 
 /// Which desktop the tests pretend to have: 0 soft patches of colour, 1 a dark page, 2 a white page, 3 a crowd of

@@ -84,7 +84,7 @@ pub struct History {
     scroll: Level,
     motion: Motion,
     /// What is behind the window, blurred.
-    pub(crate) glass: Option<Image>,
+    pub(crate) glass: Option<crate::glass::Ground>,
 }
 
 static HISTORY: Ui<Option<Box<History>>> = Ui::new(None);
@@ -179,6 +179,7 @@ impl History {
         let at = self.flip(r);
         let over = self.hot == id;
         let down = over && self.pressed == id;
+        let at = if down && crate::glass::liquid() { at.grow(-1) } else { at };
         self.back.cell(&at, if down { c.accent } else if over { c.raise } else { c.panel });
         let ink = if down { c.accent_ink } else { c.ink };
         match icon {
@@ -201,10 +202,12 @@ impl History {
         let scale = self.scale;
         let start = if settings().arabic { Align::Right } else { Align::Left };
         self.back.begin(None);
-        if crate::glass::on() && self.glass.as_ref().is_none_or(|g| g.w < size.w || g.h < size.h) {
-            self.glass = crate::glass::behind(if self.hwnd.is_invalid() { bx(0, 0, size.w, size.h) } else { window_rect(self.hwnd) });
+        if crate::glass::on() && self.glass.as_ref().is_none_or(|g| !g.covers(size)) {
+            self.glass = crate::glass::behind(if self.hwnd.is_invalid() { bx(0, 0, size.w, size.h) } else { window_rect(self.hwnd) }, scale);
         }
-        self.back.ground(self.glass.as_ref(), c.panel);
+        self.back.ground(self.glass.as_mut(), c.panel, scale);
+        crate::glass::outline(self.hwnd, size, scale);
+        let liquid = crate::glass::liquid();
         let head = self.px(HEAD);
         let foot = rect(0, size.h - self.px(FOOT), size.w, size.h);
 
@@ -225,14 +228,15 @@ impl History {
             let left = column * wide;
             let cell = bx(left, y, if column == COLUMNS - 1 { size.w - left } else { wide }, high);
             let at = self.flip(cell);
-            let picture = rect(at.left, at.top, at.right, at.top + thumb);
+            // on liquid glass each picture lies on the sheet by itself, with room around it instead of lines
+            let picture = rect(at.left, at.top, at.right, at.top + thumb).grow(if liquid { -self.px(6.0) } else { 0 });
             let over = self.hot >= id_of(i, 0) && self.hot < id_of(i + 1, 0);
-            self.back.fill(&at, if over { c.raise } else { c.clear });
+            self.back.wash(&at, if over { c.raise } else { c.clear }, self.px(2.0));
             let has_thumb = self.thumbs[i as usize].is_some();
             if let Some(image) = &self.thumbs[i as usize] {
-                self.back.draw_image(image, &picture);
+                if liquid { self.back.draw_image_round(image, &picture, crate::kit::ROW * scale) } else { self.back.draw_image(image, &picture) }
             } else {
-                self.back.fill(&picture, if moving(snip) { ORANGE.fill() } else { c.soft });
+                self.back.wash(&picture, if moving(snip) { ORANGE.fill() } else { c.soft }, 0);
                 if moving(snip) {
                     self.back.draw_stroked(Icon::Video, &picture, 24.0 * scale, ORANGE.line(), 2.0);
                 }
@@ -281,7 +285,7 @@ impl History {
         // The head, on graph paper
         let side = self.px(30.0);
         let top = (head - side) / 2;
-        self.back.ground_in(self.glass.as_ref(), c.panel, &bx(0, 0, size.w, head));
+        self.back.ground_in(self.glass.as_mut(), c.panel, scale, &bx(0, 0, size.w, head));
         self.back.paper(&bx(0, 0, size.w, head), scale);
         self.back.say(l(S::History), &self.flip(rect(self.px(rules::EDGE), 0, self.px(200.0), head)), rules::HEADING * scale, c.ink, start);
         let mut x = size.w - self.px(rules::EDGE) - side;
@@ -306,7 +310,7 @@ impl History {
             let key = if s.replace_snipping_tool { "Win+Shift+S".to_string() } else if s.area_key != 0 { key_name(s.area_key) } else { key_name(s.widget_key) };
             self.back.say(&fill(S::HistoryEmptyNote, &key), &bx(self.px(rules::EDGE), head + self.px(60.0), size.w - self.px(2.0 * rules::EDGE), self.px(24.0)), rules::LABEL * scale, c.muted, Align::Centre);
         }
-        self.back.ground_in(self.glass.as_ref(), c.panel, &foot);
+        self.back.ground_in(self.glass.as_mut(), c.panel, scale, &foot);
         self.back.fill(&foot, c.bg);
         self.back.fill(&bx(0, foot.top - 1, size.w, 1), c.line);
         self.back.say(&about, &rect(self.px(rules::EDGE), foot.top, size.w - self.px(rules::EDGE), foot.bottom), rules::LABEL * scale, c.ink, start);
@@ -374,7 +378,7 @@ impl History {
         open_window(self as *mut History, WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED, WS_POPUP, r, "Snipt recent");
         round_window(self.hwnd, true);
         hide_from_captures(self.hwnd);
-        self.glass = if crate::glass::on() { crate::glass::behind(r) } else { None };
+        self.glass = if crate::glass::on() { crate::glass::behind(r, self.scale) } else { None };
         self.render();
         self.motion.arrive(self.hwnd, r, (0, self.px(16.0)));
         cloak(self.hwnd);

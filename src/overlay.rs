@@ -2252,14 +2252,21 @@ impl Overlay {
                 }
             }
         }
+        let liquid = crate::glass::liquid();
         if crate::glass::on() {
             // each group of buttons is a pane of glass over the picture
             let dark = settings().dark;
             if self.frosts.len() != self.groups.len() || self.frosts.iter().zip(&self.groups).any(|(f, g)| f.0 != *g || f.1 != dark) {
-                self.frosts = self.groups.iter().map(|g| (*g, dark, crop(&self.shot, *g).filter(|cut| cut.w == g.w() && cut.h == g.h()).map(|cut| crate::glass::frost(&cut)))).collect();
+                self.frosts = if liquid {
+                    let round = crate::kit::CARD * self.scale + 1.0;
+                    crate::glass::sheets(&self.shot, &self.groups, round, self.scale).into_iter().zip(&self.groups).map(|(sheet, g)| (*g, dark, sheet)).collect()
+                } else {
+                    self.groups.iter().map(|g| (*g, dark, crop(&self.shot, *g).filter(|cut| cut.w == g.w() && cut.h == g.h()).map(|cut| crate::glass::frost(&cut)))).collect()
+                };
             }
             for (g, _, glass) in &self.frosts {
                 match glass {
+                    Some(glass) if liquid => self.back.draw_sheet(glass, g),
                     Some(glass) => self.back.draw_image(glass, g),
                     None => self.back.fill(g, plate()),
                 }
@@ -2281,13 +2288,15 @@ impl Overlay {
             let give = if down && anim::sliding() { 1.max((item.r.w() as f32 * (1.0 - crate::rules::PRESSED) / 2.0).round() as i32) } else { 0 };
             let inner = item.r.grow(-1 - give);
             let lit = self.glow.get(i).map_or(if over { 1.0 } else { 0.0 }, |g| g.now);
-            let raised = anim::blend(c.panel, c.raise, lit);
+            // a group of buttons is one piece of liquid glass, and they lie on it bare until they are lit
+            let bare = if liquid { c.clear } else { c.panel };
+            let raised = anim::blend(bare, c.raise, lit);
             let tool_on = item.id < ACT_UNDO && self.tool as i32 == item.id && !self.framing;
             let on = tool_on || (item.id == ACT_BACKDROP && self.framing) || (item.id == ACT_HIDE && self.looking) || (item.id == ACT_SHADOW && self.look.shadow) || (item.id == ACT_ROUNDED && self.look.round);
             let off = (item.id == ACT_UNDO && self.past.is_empty()) || (item.id == ACT_REDO && self.future.is_empty());
             if (COLOUR_FIRST..SIZE_FIRST).contains(&item.id) {
                 let index = (item.id - COLOUR_FIRST) as usize;
-                self.back.fill(&inner, raised);
+                self.back.wash(&inner, raised, 0);
                 let chip = inner.grow(-self.px(9.0));
                 self.back.fill(&chip.grow(1), c.ink);
                 self.back.fill(&chip, SWATCHES[index]);
@@ -2298,7 +2307,7 @@ impl Overlay {
             }
             if (STYLE_FIRST..ROOM_FIRST).contains(&item.id) {
                 let style = item.id - STYLE_FIRST + 1;
-                self.back.fill(&inner, raised);
+                self.back.wash(&inner, raised, 0);
                 let chip = inner.grow(-self.px(8.0));
                 self.back.fill(&chip.grow(1), c.ink);
                 let slot = (style - 1) as usize;
@@ -2320,7 +2329,7 @@ impl Overlay {
                 let side = self.px(18.0);
                 let inset = self.px(if index == 0 { 2.0 } else if index == 1 { 4.0 } else { 6.0 });
                 let chosen = index == self.look.room;
-                self.back.fill(&inner, if chosen { c.accent } else { raised });
+                self.back.wash(&inner, if chosen { c.accent } else { raised }, 0);
                 let outer = bx((inner.left + inner.right - side) / 2, (inner.top + inner.bottom - side) / 2, side, side);
                 self.back.frame(&outer, if chosen { c.accent_ink } else { c.ink }, 1.max(self.px(1.0)));
                 self.back.fill(&outer.grow(-inset), if chosen { c.accent_ink } else { c.ink });
@@ -2330,7 +2339,7 @@ impl Overlay {
                 let index = (item.id - SIZE_FIRST) as usize;
                 let dot = self.px(if index == 0 { 5.0 } else if index == 1 { 9.0 } else { 14.0 });
                 let chosen = index == self.size;
-                self.back.fill(&inner, if chosen { c.accent } else { raised });
+                self.back.wash(&inner, if chosen { c.accent } else { raised }, 0);
                 self.back.fill(&bx((inner.left + inner.right - dot) / 2, (inner.top + inner.bottom - dot) / 2, dot, dot), if chosen { c.accent_ink } else { c.ink });
                 continue;
             }
@@ -2340,11 +2349,11 @@ impl Overlay {
             } else if primary {
                 (anim::blend(c.ink, c.accent, lit), anim::blend(opposite(c.ink), c.accent_ink, lit))
             } else if off {
-                (c.panel, c.muted)
+                (bare, c.muted)
             } else {
                 (raised, c.ink)
             };
-            self.back.fill(&inner, fill);
+            self.back.wash(&inner, fill, 0);
             if !primary {
                 self.back.draw(item.icon, &item.r, 18.0 * self.scale, if off { (ink & 0xFFFFFF) | 0x73000000 } else { ink });
                 if item.id == ACT_BACKDROP && self.mounted && !self.framing {

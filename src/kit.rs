@@ -28,7 +28,7 @@ pub enum Shape {
 
 /// One style: its name, its shapes, its place in `PALETTES`, dark or light when it is always one of them, and
 /// what its grounds are made of: 0 as the colours say, 1 plain, 2 Mica, 3 glass, 4 frosted glass with one thin
-/// line, 6 dark glass capsules, 7 liquid glass.
+/// line, 6 dark glass capsules, 7 glass with pieces on it (Mac), 8 liquid glass (`lens.rs`).
 pub struct Style {
     pub name: &'static str,
     pub shape: Shape,
@@ -47,7 +47,7 @@ pub const STYLES: [Style; 15] = [
     style("Island", Shape::Mac, 35, Some(true), 6),
     style("Windows", Shape::Windows, 0, None, 0),
     style("Mac", Shape::Mac, 0, Some(true), 7),
-    style("Liquid", Shape::Windows, 7, Some(true), 7),
+    style("Liquid", Shape::Windows, 7, Some(true), 8),
     style("Frosted", Shape::Mac, 35, None, 4),
     style("Aero", Shape::Aero, 10, None, 3),
     style("Midnight", Shape::Mac, 7, Some(true), 2),
@@ -383,6 +383,8 @@ impl Tints {
         let mut much = self.pane.a;
         while much < 0.94 {
             let under = tint(self.pane.rgb, much).over(behind);
+            // on liquid glass the words also stand on what is lit under the mouse
+            let under = if self.back == 8 { self.hover.over(under) } else { under };
             if contrast(self.dim.over(under), under) >= 4.5 {
                 break;
             }
@@ -490,7 +492,7 @@ pub fn tints(own: &Own, windows_dark: bool, windows_accent: (u32, u32), see_thro
         }
     }
     if back == 7 {
-        // On liquid glass each control is a lighter piece of its own, and what is chosen is solid and bright.
+        // Mac: each control is a lighter piece of its own, and what is chosen is solid and bright.
         t.card = tint(0xFFFFFF, if dark { 0.1 } else { 0.3 });
         t.hover = tint(0xFFFFFF, if dark { 0.14 } else { 0.4 });
         t.selected = tint(0xFFFFFF, if dark { 0.24 } else { 0.55 });
@@ -501,6 +503,30 @@ pub fn tints(own: &Own, windows_dark: bool, windows_accent: (u32, u32), see_thro
         t.gloss = 0.;
         if glass {
             t.pane = if dark { tint(0x2B2D33, 0.56) } else { tint(0xFAFAFC, 0.74) };
+        }
+    }
+    if back == 8 {
+        // One sheet of glass (`lens.rs`) and nothing of glass upon it: what holds things together on it is a shade
+        // cut into the sheet, what is pointed at or chosen a light laid on it. The smoke is thin, and `veil`
+        // thickens it over what is bright, so the same light words read over a white window and a black one.
+        let w = |a: f32| tint(0xFFFFFF, a);
+        t.text = i(if dark { 0.96 } else { 0.92 });
+        t.dim = i(if dark { 0.8 } else { 0.72 });
+        t.card = if dark { tint(0, 0.22) } else { w(0.3) };
+        t.field = if dark { tint(0, 0.36) } else { w(0.5) };
+        t.hover = if dark { w(0.1) } else { w(0.4) };
+        t.press = if dark { w(0.18) } else { w(0.6) };
+        t.selected = if dark { w(0.22) } else { w(0.65) };
+        t.selected_hover = if dark { w(0.28) } else { w(0.75) };
+        t.line = i(if dark { 0.09 } else { 0.08 });
+        t.field_line = i(if dark { 0.12 } else { 0.12 });
+        // for where the edge is not drawn by `lens.rs`
+        t.panel_line = w(if dark { 0.24 } else { 0.8 });
+        t.radius = CARD;
+        t.panel_radius = PANEL;
+        t.gloss = 0.;
+        if glass {
+            t.pane = if dark { tint(0x0E0F12, 0.46) } else { tint(0xF6F7F9, 0.6) };
         }
     }
     if back == 6 {
@@ -518,7 +544,7 @@ pub fn tints(own: &Own, windows_dark: bool, windows_accent: (u32, u32), see_thro
         t.selected = tint(accent, if dark { 0.3 } else { 0.22 });
         t.selected_hover = tint(accent, if dark { 0.38 } else { 0.3 });
     }
-    t.ground = if back == 7 || t.card.a < 0.9 { if dark { 0x1E1F23 } else { 0xF3F3F6 } } else { t.card.rgb };
+    t.ground = if back == 7 || back == 8 || t.card.a < 0.9 { if dark { 0x1E1F23 } else { 0xF3F3F6 } } else { t.card.rgb };
     t
 }
 
