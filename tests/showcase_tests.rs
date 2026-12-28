@@ -43,8 +43,10 @@ pub fn desktop(wall: &Image, w: i32, h: i32, scale: f32) -> ImageRef {
     if let (Some(wide), Some(small)) = (&wide, &small) {
         window(a, &title("wide", "DUNE"));
         s.draw_image(wide, &rect(a.left + 1, a.top + px(36.0), a.right - 1, a.bottom - 1));
-        window(b, &title("small", "DUNE"));
-        s.draw_image(small, &rect(b.left + 1, b.top + px(36.0), b.right - 1, b.bottom - 1));
+        if !*ALONE.get() {
+            window(b, &title("small", "DUNE"));
+            s.draw_image(small, &rect(b.left + 1, b.top + px(36.0), b.right - 1, b.bottom - 1));
+        }
         s.end();
         return ImageRef::new(s.to_image());
     }
@@ -76,6 +78,14 @@ pub fn desktop(wall: &Image, w: i32, h: i32, scale: f32) -> ImageRef {
     }
     s.end();
     ImageRef::new(s.to_image())
+}
+
+/// Only the wide window is on the desktop: for the pictures of the menu, which would cover the small one.
+static ALONE: Ui<bool> = Ui::new(false);
+
+/// A place in the wide mockup, as a place on the screen: the window's body begins at 281, 252.
+fn at(x: i32, y: i32) -> Point {
+    point(281 + x, 252 + y)
 }
 
 /// A window of Snipt's, drawn by itself, put on the desktop where it would be.
@@ -110,7 +120,11 @@ pub fn showcase(folder: &str, wallpaper: &str) -> i32 {
     for (set, glass) in [("glass", true), ("dark", false)] {
         (settings().dark, settings().glass, settings().arabic) = (true, glass, false);
         let name = |n: &str| format!("{set}-{n}");
-        // the menu: closed, with its settings, in Arabic
+        // the menu: closed, with its settings, in Arabic; behind it only the wide window, so nothing is half covered
+        *ALONE.get() = true;
+        let solo = crate::desktop(W, H, K);
+        *ALONE.get() = false;
+        *snipt::glass::STAGE.lock().unwrap() = Some((*solo).clone());
         for (n, open, arabic) in [("widget", false, false), ("widget-settings", true, false), ("widget-arabic", false, true)] {
             settings().arabic = arabic;
             let mut menu = snipt::widget::Widget::new(screen);
@@ -118,9 +132,10 @@ pub fn showcase(folder: &str, wallpaper: &str) -> i32 {
             menu.open = open;
             menu.hot = if open { snipt::widget::NONE } else { snipt::widget::TILE_FIRST };
             menu.render();
-            let at = snipt::widget::place_at_home(&menu.home, Size { w: menu.back.w, h: menu.back.h }, &screen);
-            on_desktop(&desk, &menu.back, point(at.left, at.top), &name(n));
+            let place = snipt::widget::place_at_home(&menu.home, Size { w: menu.back.w, h: menu.back.h }, &screen);
+            on_desktop(&solo, &menu.back, point(place.left, place.top), &name(n));
         }
+        *snipt::glass::STAGE.lock().unwrap() = Some((*desk).clone());
         settings().arabic = false;
         {
             // pointing at a window, then at a panel inside it
@@ -128,29 +143,27 @@ pub fn showcase(folder: &str, wallpaper: &str) -> i32 {
             rig.overlay.hint = true;
             rig.overlay.drag(point(px(420.0), px(200.0)), false);
             rig.picture(&name("point-window"));
-            let card = bx(px(140.0 + 560.0), px(90.0 + 300.0), px(260.0), px(180.0));
+            let card = rect(at(744, 70).x, at(744, 70).y, at(1646, 630).x, at(1646, 630).y);
             let parts = vec![part(FOLDER, bx(px(142.0), px(92.0), px(856.0), px(516.0)), true, false), part(FOLDER, card, true, false)];
             rig.overlay.learn(parts, point(0, 0));
-            rig.overlay.drag(point(card.left + px(60.0), card.top + px(60.0)), false);
+            rig.overlay.drag(point(card.left + 300, card.top + 200), false);
             rig.picture(&name("point-panel"));
         }
         {
-            // a selection, marked up
+            // a selection, marked up: a box round the pre-orders card, a label, an arrow to the number
             let mut rig = Rig::sized(Mode::Area, K, W, H);
-            rig.drag_from(point(px(160.0), px(110.0)), point(px(980.0), px(590.0)));
-            tap(&mut rig.overlay, 'A');
-            rig.drag_from(point(px(520.0), px(470.0)), point(px(680.0), px(400.0)));
-            tap(&mut rig.overlay, 'H');
-            rig.drag_from(point(px(172.0), px(150.0)), point(px(600.0), px(186.0)));
+            rig.drag_from(point(290, 190), point(1990, 1210));
+            tap(&mut rig.overlay, 'R');
+            rig.drag_from(at(60, 678), at(684, 906));
             tap(&mut rig.overlay, 'T');
-            click(&mut rig.overlay, px(380.0), px(452.0));
-            for c in "Best month yet".encode_utf16() {
+            click(&mut rig.overlay, at(330, 600).x, at(330, 600).y);
+            for c in "Best week yet".encode_utf16() {
                 rig.overlay.type_char(c);
             }
             rig.overlay.key_down(ESC, false, false);
-            tap(&mut rig.overlay, 'R');
-            rig.drag_from(point(px(690.0), px(380.0)), point(px(970.0), px(580.0)));
-            rig.overlay.drag(point(px(1200.0), px(760.0)), false);
+            tap(&mut rig.overlay, 'A');
+            rig.drag_from(at(400, 660), at(300, 770));
+            rig.overlay.drag(point(2600, 1500), false);
             rig.picture(&name("markup"));
         }
         {
@@ -159,18 +172,18 @@ pub fn showcase(folder: &str, wallpaper: &str) -> i32 {
             let ticket: Rc<RefCell<i32>> = Rc::default();
             let theirs = ticket.clone();
             rig.overlay.on_hide = Some(Box::new(move |_, t| *theirs.borrow_mut() = t));
-            let from = point(px(160.0), px(110.0));
-            rig.drag_from(from, point(px(980.0), px(590.0)));
+            let from = point(290, 190);
+            rig.drag_from(from, point(1990, 1210));
             rig.overlay.key_down('X' as u32, false, false);
             let number = *ticket.borrow();
-            rig.overlay.hide(&PrivateAreas { missing: false, ticket: number, areas: vec![bx(px(172.0 + 122.0) - from.x, px(234.0) - from.y, px(178.0), px(30.0))] });
-            rig.overlay.drag(point(px(1200.0), px(760.0)), false);
+            rig.overlay.hide(&PrivateAreas { missing: false, ticket: number, areas: vec![rect(at(168, 474).x - from.x, at(168, 474).y - from.y, at(536, 512).x - from.x, at(536, 512).y - from.y)] });
+            rig.overlay.drag(point(2600, 1500), false);
             rig.picture(&name("private"));
         }
         {
             // two backgrounds
             let mut rig = Rig::sized(Mode::Area, K, W, H);
-            rig.drag_from(point(px(240.0), px(140.0)), point(px(900.0), px(560.0)));
+            rig.drag_from(at(744, 70), at(1646, 630));
             tap(&mut rig.overlay, 'F');
             rig.picture(&name("background-1"));
             tap(&mut rig.overlay, '4');
