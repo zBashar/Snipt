@@ -91,4 +91,4 @@ jobs:
           gh release delete test --yes --cleanup-tag || true
           gh release create test build/snipt.exe build/Snipt-Setup.exe build/snipt-setup.json --target "$GITHUB_SHA" --title "Test version $VERSION" --notes "For trying changes before they are released. Turn on Test versions in Snipt's settings to get it." --prerelease
       - if: github.ref == 'refs/heads/main'
-        run: gh release create "v$VERSION" build/snipt.exe build/Snipt-Setup.exe build/snipt-setup.json --target "$GITHUB_SHA" --title "Snipt $VERSION" --generate-notes
+        run: gh release create "v$VERSION" build/snipt.exe build/Snipt-Setup.exe build/snipt-setup.json --target "$GITHUB_SHA" --title "Snipt $VERSION" --notes-file "docs/releases/v$VERSION.md"
