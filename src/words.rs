@@ -292,7 +292,7 @@ const WORDS: [[&str; 2]; 172] = [
     ["Version # is ready", "الإصدار # جاهز"],
     ["Restart Snipt to use it, or wait for next time.", "أعد تشغيل Snipt لاستخدامه."],
     ["No connection. Try again later.", "لا يوجد اتصال. حاول لاحقًا."],
-    ["The download was damaged. Try again.", "الملف المنزّل تالف. حاول مرة أخرى."],
+    ["Damaged download. Try again.", "الملف المنزّل تالف. حاول مرة أخرى."],
     ["This folder can't be changed", "لا يمكن التعديل في هذا المجلد"],
     ["Snipt is now version #", "أصبح Snipt بالإصدار #"],
     ["PC sound", "صوت الجهاز"],

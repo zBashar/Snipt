@@ -631,7 +631,7 @@ pub fn tints(own: &Own, windows_dark: bool, windows_accent: (u32, u32), see_thro
             t.dim = i(0.92, 0.86);
             t.panel_line = i(0.75, 0.85);
             t.line = i(0.3, 0.25);
-            t.card = if dark { tint(0, 0.62) } else { tint(0xFFFFFF, 0.72) };
+            t.card = if dark { tint(0, 0.74) } else { tint(0xFFFFFF, 0.82) };
             (t.film, t.field) = (t.card, t.card);
             t.field_line = i(0.4, 0.4);
             // under the mouse the film grows denser, so the words only gain
