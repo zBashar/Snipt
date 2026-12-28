@@ -667,7 +667,7 @@ impl Widget {
         }
         let Some(seen) = crate::glass::seen(area) else { return false };
         let mark = crate::glass::mark(&seen);
-        if self.glass.is_some() && area == self.glass_area && mark == self.glass_mark {
+        if self.glass.as_ref().is_some_and(|g| g.fits()) && area == self.glass_area && mark == self.glass_mark {
             return false; // the same as before: nothing to make again
         }
         (self.glass, self.glass_area, self.glass_mark) = (Some(crate::glass::Ground::new(&seen, self.scale)), area, mark);

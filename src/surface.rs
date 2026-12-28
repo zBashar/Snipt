@@ -355,6 +355,11 @@ impl Surface {
         if round <= 0.0 {
             return self.fill(r, colour);
         }
+        self.block_round(r, colour, round);
+    }
+
+    /// The same with corners of a given radius.
+    pub fn block_round(&self, r: &Rect, colour: Argb, round: f32) {
         let shape = D2D1_ROUNDED_RECT { rect: rect_f(r), radiusX: round, radiusY: round };
         unsafe { self.target().FillRoundedRectangle(&shape, self.brush(colour)) };
     }

@@ -71,7 +71,15 @@ impl Ground {
         }
     }
 
+    /// Was it made for the style in use? A window may still be open when the style changes.
+    pub fn fits(&self) -> bool {
+        matches!(self, Ground::Liquid(_)) == liquid()
+    }
+
     pub fn covers(&self, size: Size) -> bool {
+        if !self.fits() {
+            return false;
+        }
         let (w, h) = match self {
             Ground::Frost(image) => (image.w, image.h),
             Ground::Liquid(kept) => (kept.0.w as i32, kept.0.h as i32),

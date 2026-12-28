@@ -231,12 +231,15 @@ impl History {
             // on liquid glass each picture lies on the sheet by itself, with room around it instead of lines
             let picture = rect(at.left, at.top, at.right, at.top + thumb).grow(if liquid { -self.px(6.0) } else { 0 });
             let over = self.hot >= id_of(i, 0) && self.hot < id_of(i + 1, 0);
-            self.back.wash(&at, if over { c.raise } else { c.clear }, self.px(2.0));
+            let lit = if over { c.raise } else { c.clear };
+            // its corners go round those of the picture in it
+            if liquid { self.back.block_round(&at.grow(-self.px(2.0)), lit, (crate::kit::ROW + 4.0) * scale) } else { self.back.fill(&at, lit) }
             let has_thumb = self.thumbs[i as usize].is_some();
             if let Some(image) = &self.thumbs[i as usize] {
                 if liquid { self.back.draw_image_round(image, &picture, crate::kit::ROW * scale) } else { self.back.draw_image(image, &picture) }
             } else {
-                self.back.wash(&picture, if moving(snip) { ORANGE.fill() } else { c.soft }, 0);
+                let tile = if moving(snip) { ORANGE.fill() } else { c.soft };
+                if liquid { self.back.block_round(&picture, tile, crate::kit::ROW * scale) } else { self.back.fill(&picture, tile) }
                 if moving(snip) {
                     self.back.draw_stroked(Icon::Video, &picture, 24.0 * scale, ORANGE.line(), 2.0);
                 }
