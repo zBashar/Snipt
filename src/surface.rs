@@ -368,9 +368,23 @@ impl Surface {
         if t.gloss <= 0.0 {
             return;
         }
-        let much = |a: f32| ((a * t.gloss).clamp(0.0, 1.0) * 255.0) as u32;
-        self.fill(&rect(r.left + 1, r.top + 1, r.right - 1, r.top + r.h() / 2), much(0.5) << 24 | 0xFFFFFF);
-        self.frame(r, much(0.8) << 24 | 0xFFFFFF, 1);
+        self.gloss(&r.grow(-1), if t.dark { (0.34, 0.12) } else { (0.62, 0.22) });
+        self.frame(r, if t.dark { 0x50FFFFFF } else { 0xA0FFFFFF }, 1);
+    }
+
+    /// White light on the upper half of `r`, from the first strength to the second, ending in a hard edge as on glass,
+    /// and a faint glow coming back at the bottom.
+    pub fn gloss(&self, r: &Rect, (from, to): (f32, f32)) {
+        let half = r.h() / 2;
+        for i in 0..half {
+            let a = from + (to - from) * i as f32 / half.max(1) as f32;
+            self.fill(&bx(r.left, r.top + i, r.w(), 1), ((a * 255.0) as u32) << 24 | 0xFFFFFF);
+        }
+        let low = r.h() / 4;
+        for i in 0..low {
+            let a = to * 0.8 * (i + 1) as f32 / low as f32;
+            self.fill(&bx(r.left, r.bottom - low + i, r.w(), 1), ((a * 255.0) as u32) << 24 | 0xFFFFFF);
+        }
     }
 
     /// The film of Clear under a row or a group, a little inside `r`, so that what is behind shows between them.
@@ -402,7 +416,7 @@ impl Surface {
         };
         ring(thick / 2.0, colour);
         if t.gloss > 0.0 {
-            ring(thick * 1.5, if t.dark { 0x60FFFFFF } else { 0xB0FFFFFF });
+            ring(thick * 1.5, if t.dark { 0x90FFFFFF } else { 0xE0FFFFFF });
         }
     }
 
@@ -419,6 +433,12 @@ impl Surface {
     pub fn block_round(&self, r: &Rect, colour: Argb, round: f32) {
         let shape = D2D1_ROUNDED_RECT { rect: rect_f(r), radiusX: round, radiusY: round };
         unsafe { self.target().FillRoundedRectangle(&shape, self.brush(colour)) };
+    }
+
+    /// A thin line just inside `r`, with corners of a given radius.
+    pub fn ring_round(&self, r: &Rect, colour: Argb, round: f32) {
+        let edge = D2D_RECT_F { left: r.left as f32 + 0.5, top: r.top as f32 + 0.5, right: r.right as f32 - 0.5, bottom: r.bottom as f32 - 0.5 };
+        unsafe { self.target().DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: edge, radiusX: round, radiusY: round }, self.brush(colour), 1.0, None) };
     }
 
     /// The ground of a whole window: the glass, or the flat colour where there is none.
@@ -563,8 +583,15 @@ impl Surface {
                 }
             }
             crate::kit::Shape::Aero => {
-                let much = |a: f32| ((a * t.gloss) * 255.0) as u32;
-                self.fill(&rect(r.left, r.top, r.right, r.top + r.h() / 2), much(0.45) << 24 | 0xFFFFFF);
+                // the glass bar of Windows 7: light on its upper half, and two slanted streaks across it
+                self.gloss(r, if t.dark { (0.36, 0.1) } else { (0.66, 0.2) });
+                let slant = r.h() / 2;
+                for (x, wide) in [(r.w() * 5 / 12, r.w() / 9), (r.w() * 7 / 12, r.w() / 28)] {
+                    for i in 0..r.h() {
+                        let at = r.left + x + slant - slant * i / r.h().max(1);
+                        self.fill(&bx(at, r.top + i, wide, 1), if t.dark { 0x18FFFFFF } else { 0x38FFFFFF });
+                    }
+                }
             }
             _ => {}
         }
@@ -580,11 +607,40 @@ impl Surface {
             // set into the frame of glass
             let rim = (6.0 * scale).round() as i32;
             let at = rect(r.left + rim, r.top, r.right - rim, r.bottom - rim);
+            self.frame(&at.grow(2), if crate::style::look().dark { 0x58FFFFFF } else { 0xB0FFFFFF }, 1); // the cut edge of the glass
             self.fill(&at.grow(1), 0xFF000000 | crate::style::look().panel_line.rgb);
             self.fill(&at, c.page);
         } else {
             self.fill(r, c.page);
         }
+    }
+
+    /// Everything drawn from here to `unmask` keeps to `r` with round corners.
+    pub fn mask(&self, r: &Rect, round: f32) {
+        unsafe {
+            let shape = D2D1_ROUNDED_RECT { rect: rect_f(r), radiusX: round, radiusY: round };
+            let mask = d2d().CreateRoundedRectangleGeometry(&shape).ok().and_then(|g| windows::core::Interface::cast(&g).ok());
+            let mut layer = D2D1_LAYER_PARAMETERS {
+                contentBounds: rect_f(r),
+                geometricMask: std::mem::ManuallyDrop::new(mask),
+                maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                maskTransform: windows_numerics::Matrix3x2::identity(),
+                opacity: 1.0,
+                opacityBrush: std::mem::ManuallyDrop::new(None),
+                layerOptions: D2D1_LAYER_OPTIONS_NONE,
+            };
+            self.target().PushLayer(&layer, None);
+            std::mem::ManuallyDrop::drop(&mut layer.geometricMask);
+        }
+    }
+
+    pub fn unmask(&self) {
+        unsafe { self.target().PopLayer() };
+    }
+
+    /// A picture on what the mouse is on: a little larger, as far as it is lit.
+    pub fn draw_lit(&self, icon: Icon, b: &Rect, size: f32, colour: Argb, lit: f32) {
+        self.draw(icon, b, if crate::anim::sliding() { size * (1.0 + 0.12 * lit) } else { size }, colour);
     }
 
     pub fn draw(&self, icon: Icon, b: &Rect, size: f32, colour: Argb) {

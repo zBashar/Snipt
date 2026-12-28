@@ -223,7 +223,7 @@ impl Toast {
             let r = flip(bx(x, px(17.0), px(34.0), px(34.0)));
             let lit = self.glow[a.id as usize].now;
             back.cell(&r, anim::blend(c.panel, c.accent, lit));
-            back.draw(a.icon, &r, 17.0 * scale, anim::blend(c.ink, c.accent_ink, lit));
+            back.draw_lit(a.icon, &r, 17.0 * scale, anim::blend(c.ink, c.accent_ink, lit), lit);
             self.zones.push((r, a.id));
             x += px(40.0);
         }

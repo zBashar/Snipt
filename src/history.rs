@@ -74,6 +74,8 @@ pub struct History {
     /// The row at the top.
     pub first: i32,
     pub hot: i32,
+    /// How far each thing the mouse is on, or just left, is lit.
+    warm: Vec<(i32, Level)>,
     pub pressed: i32,
     pub focus: i32,
     turned: i32,
@@ -135,6 +137,7 @@ impl History {
             tray: Arc::default(),
             first: 0,
             hot: NONE,
+            warm: Vec::new(),
             pressed: NONE,
             focus: NONE,
             turned: 0,
@@ -174,16 +177,41 @@ impl History {
 
     // ---------------------------------------------------------------- drawing
 
+    fn lit(&self, id: i32) -> f32 {
+        self.warm.iter().find(|w| w.0 == id).map_or(0.0, |w| w.1.now)
+    }
+
+    /// What the mouse is on lights up, what it left fades: a picture with its buttons, and the button itself.
+    fn warm_up(&mut self) {
+        let cell = if self.hot >= SNIP_FIRST { id_of(index_of(self.hot), 0) } else { NONE };
+        let still = self.hwnd.is_invalid();
+        for id in [cell, self.hot] {
+            if id != NONE && !self.warm.iter().any(|w| w.0 == id) {
+                self.warm.push((id, Level::at(0.0)));
+            }
+        }
+        for (id, level) in &mut self.warm {
+            level.set(if *id == cell || *id == self.hot { 1.0 } else { 0.0 });
+            if still {
+                level.jump(level.goal);
+            }
+        }
+        self.warm.retain(|w| !w.1.resting() || w.1.now > 0.0);
+        if self.warm.iter().any(|w| !w.1.resting()) {
+            anim::want_frames(self.hwnd);
+        }
+    }
+
     fn button(&mut self, r: Rect, id: i32, icon: Option<Icon>, words: &str) {
         let c = colours();
         let at = self.flip(r);
         let over = self.hot == id;
         let down = over && self.pressed == id;
         let at = if down && crate::style::shape().motion.press < 1.0 { at.grow(-1) } else { at };
-        self.back.cell(&at, if down { c.accent } else if over { c.raise } else { c.panel });
+        self.back.cell(&at, if down { c.accent } else { anim::blend(c.panel, c.raise, self.lit(id)) });
         let ink = if down { c.accent_ink } else { c.ink };
         match icon {
-            Some(icon) => self.back.draw(icon, &at, 16.0 * self.scale, ink),
+            Some(icon) => self.back.draw_lit(icon, &at, 16.0 * self.scale, ink, self.lit(id)),
             None => self.back.say(words, &at, rules::LABEL * self.scale, ink, Align::Centre),
         }
         if self.focus == id {
@@ -193,6 +221,7 @@ impl History {
     }
 
     pub fn render(&mut self) {
+        self.warm_up();
         let c = colours();
         let size = self.size();
         if !self.back.create(size.w, size.h) {
@@ -233,7 +262,9 @@ impl History {
             // in the round styles each picture lies on the sheet by itself, with room around it instead of lines
             let picture = rect(at.left, at.top, at.right, at.top + thumb).grow(if loose { -self.px(6.0) } else { 0 });
             let over = self.hot >= id_of(i, 0) && self.hot < id_of(i + 1, 0);
-            let lit = if over { c.raise } else { c.clear };
+            let warm = self.lit(id_of(i, 0));
+            let picture = if anim::sliding() && loose { picture.grow((warm * self.px(2.0) as f32).round() as i32) } else { picture };
+            let lit = anim::blend(c.clear, c.raise, warm);
             // its corners go round those of the picture in it
             if loose { self.back.block_round(&at.grow(-self.px(2.0)), lit, (crate::kit::ROW + 4.0) * scale) } else { self.back.fill(&at, lit) }
             self.back.film(&at, self.px(2.0));
@@ -253,7 +284,7 @@ impl History {
                 self.back.fill(&mark, INK);
                 self.back.draw(Icon::Play, &mark, 12.0 * scale, PAPER);
             }
-            self.back.say(&when_was(&snip.taken), &rect(at.left + self.px(8.0), at.top + thumb, at.right - self.px(8.0), at.bottom - 1), rules::LABEL * scale, if over { c.ink } else { c.muted }, start);
+            self.back.say(&when_was(&snip.taken), &rect(at.left + self.px(8.0), at.top + thumb, at.right - self.px(8.0), at.bottom - 1), rules::LABEL * scale, anim::blend(c.muted, c.ink, warm), start);
             cells.push((at, id_of(i, 0)));
             if over {
                 about = l(S::Copy).to_string();
@@ -263,8 +294,9 @@ impl History {
                     let r = self.flip(bx(ax, y + thumb - self.px(30.0), self.px(26.0), self.px(26.0)));
                     let lit = self.hot == id_of(i, what);
                     // over a picture, so never see-through
-                    self.back.cell(&r, if lit { c.accent } else { plate() });
-                    self.back.draw(icon, &r, 14.0 * scale, if lit { c.accent_ink } else { solid_colours().ink });
+                    let near = self.lit(id_of(i, what));
+                    self.back.cell(&r, anim::blend(plate(), c.accent, near));
+                    self.back.draw_lit(icon, &r, 14.0 * scale, anim::blend(solid_colours().ink, c.accent_ink, near), near);
                     cells.push((r, id_of(i, what)));
                     if lit {
                         about = l(name).to_string();
@@ -620,7 +652,15 @@ impl Window for History {
                         self.hot = self.under_pointer();
                     }
                     self.refresh();
-                } else if step != Step::Moving {
+                }
+                let mut warming = false;
+                for (_, level) in &mut self.warm {
+                    warming |= level.step(crate::rules::FADE);
+                }
+                if warming {
+                    self.refresh();
+                }
+                if !rolling && !warming && step != Step::Moving {
                     anim::no_more_frames(hwnd);
                 }
                 return LRESULT(0);

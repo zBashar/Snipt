@@ -229,7 +229,8 @@ impl Settings {
             let put_text = |name: &str, value: &str| _ = WritePrivateProfileStringW(w!("snipt"), PCWSTR(wide(name).as_ptr()), PCWSTR(wide(value).as_ptr()), file);
             let put = |name: &str, value: i32| put_text(name, &value.to_string());
             put("arabic", self.arabic as i32);
-            if let Some(own) = &self.kit {
+            if self.kit.is_some() {
+                let own = crate::style::chosen(); // not one that is only tried on
                 for line in own.lines().lines() {
                     if let Some((name, value)) = line.split_once('=') {
                         put_text(name, value);

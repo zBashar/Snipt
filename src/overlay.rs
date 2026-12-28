@@ -2192,6 +2192,12 @@ impl Overlay {
         let cell = self.px(8.0);
         let shot = &self.shot;
         let m = self.mouse;
+        // in the round styles the glass is round too: everything in it keeps to that shape
+        let style = crate::style::shape();
+        let round = if style.square() { 0.0 } else { style.corners[0].clamp(8.0, 16.0) * self.scale };
+        if round > 0.0 {
+            self.back.mask(&b, round);
+        }
         self.back.fill(&b, INK);
         for row in 0..17 {
             for column in 0..17 {
@@ -2211,10 +2217,19 @@ impl Overlay {
         self.back.fill(&chip, c.ink);
         self.back.fill(&chip.grow(-1), pixel);
         self.back.write(&format!("#{:06X}", pixel & 0xFFFFFF), &rect(chip.right + self.px(6.0), strip.top, strip.right, strip.bottom), rules::LABEL * self.scale, c.ink, Align::Left, Face::Mono, false);
-        if self.stage != Stage::Hover {
-            return;
+        if self.stage == Stage::Hover {
+            self.loupe_key(&strip);
         }
-        let key = bx(strip.right - self.px(23.0), strip.top + (strip.h() - self.px(17.0)) / 2, self.px(17.0), self.px(17.0)); // press C to copy it
+        if round > 0.0 {
+            self.back.unmask();
+            self.back.ring_round(&b, INK, round);
+        }
+    }
+
+    /// Press C to copy the colour.
+    fn loupe_key(&self, strip: &Rect) {
+        let c = colours();
+        let key = bx(strip.right - self.px(23.0), strip.top + (strip.h() - self.px(17.0)) / 2, self.px(17.0), self.px(17.0));
         self.back.draw_stroked(Icon::Copy, &bx(key.left - self.px(19.0), strip.top, self.px(16.0), strip.h()), 12.0 * self.scale, c.muted, 2.0);
         self.back.frame(&key, c.muted, 1);
         self.back.write("C", &key, rules::LABEL * self.scale, c.ink, Align::Centre, Face::Mono, false);
@@ -2364,7 +2379,7 @@ impl Overlay {
             };
             self.back.wash(&inner, fill, 0);
             if !primary {
-                self.back.draw(item.icon, &item.r, 18.0 * self.scale, if off { (ink & 0xFFFFFF) | 0x73000000 } else { ink });
+                self.back.draw_lit(item.icon, &item.r, 18.0 * self.scale, if off { (ink & 0xFFFFFF) | 0x73000000 } else { ink }, if off { 0.0 } else { lit });
                 if item.id == ACT_BACKDROP && self.mounted && !self.framing {
                     self.back.fill(&bx(inner.left, inner.bottom - self.px(3.0), inner.w(), self.px(3.0)), c.accent); // still on
                 }
@@ -2378,7 +2393,7 @@ impl Overlay {
                 word = bx(start, item.r.top, width + 2, item.r.h());
                 glyph = bx(start + width + self.px(8.0), item.r.top, self.px(16.0), item.r.h());
             }
-            self.back.draw(item.icon, &glyph, 16.0 * self.scale, ink);
+            self.back.draw_lit(item.icon, &glyph, 16.0 * self.scale, ink, lit);
             self.back.say(l(S::Copy), &word, rules::BODY * self.scale, ink, Align::Left);
         }
         if arriving {

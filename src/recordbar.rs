@@ -199,7 +199,7 @@ impl RecordBar {
         let go_id = if stage == Stage::Ready || stage == Stage::Recording { GO } else { NONE };
         cell(&mut x, word + px(50.0), go_id, if stage == Stage::Saving { panel } else { anim::blend(c.accent, c.ink, lit(GO)) });
         let ink = if stage == Stage::Saving { c.muted } else { anim::blend(c.accent_ink, paper, lit(GO)) };
-        back.draw(if stage == Stage::Ready { Icon::RecordDot } else { Icon::StopSquare }, &flip(bx(px(rules::EDGE), 0, px(16.0), size.h)), 16.0 * scale, ink);
+        back.draw_lit(if stage == Stage::Ready { Icon::RecordDot } else { Icon::StopSquare }, &flip(bx(px(rules::EDGE), 0, px(16.0), size.h)), 16.0 * scale, ink, lit(GO));
         back.say(label, &flip(bx(px(37.0), 0, word + 2, size.h)), rules::BODY * scale, ink, Align::Left);
 
         if stage == Stage::Ready {
@@ -210,7 +210,7 @@ impl RecordBar {
                 let id = PC_SOUND + i as i32;
                 cell(&mut x, text + px(46.0), id, if on[i] { c.ink } else { anim::blend(panel, c.raise, lit(id)) });
                 let colour = if on[i] { paper } else { c.muted };
-                back.draw(sound_icon(i, on[i]), &flip(bx(start + px(12.0), 0, px(16.0), size.h)), 16.0 * scale, colour);
+                back.draw_lit(sound_icon(i, on[i]), &flip(bx(start + px(12.0), 0, px(16.0), size.h)), 16.0 * scale, colour, lit(id));
                 back.say(name, &flip(bx(start + px(34.0), 0, text + 2, size.h)), rules::LABEL * scale, colour, Align::Left);
                 if i == 1 {
                     divide(start);
@@ -230,7 +230,7 @@ impl RecordBar {
             }
             let rest = size.w - x;
             let close = cell(&mut x, rest, CLOSE, anim::blend(panel, c.raise, lit(CLOSE)));
-            back.draw(Icon::Close, &close, 16.0 * scale, c.ink);
+            back.draw_lit(Icon::Close, &close, 16.0 * scale, c.ink, lit(CLOSE));
         } else {
             let time = cell(&mut x, px(84.0) + 1, NONE, panel);
             let s = self.seconds;
@@ -249,7 +249,7 @@ impl RecordBar {
                 let fill = if stage == Stage::Saving { panel } else if on[i] { c.ink } else { anim::blend(panel, c.raise, lit(id)) };
                 let width = if i == 1 { size.w - x } else { px(HEIGHT) };
                 let r = cell(&mut x, width, if stage == Stage::Recording { id } else { NONE }, fill);
-                back.draw(sound_icon(i, on[i]), &r, 16.0 * scale, if stage != Stage::Saving && on[i] { paper } else { c.muted });
+                back.draw_lit(sound_icon(i, on[i]), &r, 16.0 * scale, if stage != Stage::Saving && on[i] { paper } else { c.muted }, lit(id));
                 if i == 1 {
                     divide(start);
                 }

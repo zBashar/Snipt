@@ -20,6 +20,13 @@ static WINDOWS: Ui<Option<Windows>> = Ui::new(None);
 /// When the shared file was last looked at.
 static WRITTEN: Ui<u64> = Ui::new(0);
 
+/// The chosen style, while another one is only tried on.
+static CHOSEN: Ui<Option<Own>> = Ui::new(None);
+/// What was chosen before, newest last, for the way back.
+static BEFORE: Ui<Vec<Own>> = Ui::new(Vec::new());
+/// A colour is being pulled over the wheel: one step back for all of it.
+static PULLING: Ui<bool> = Ui::new(false);
+
 fn number(key: PCWSTR, name: PCWSTR, otherwise: u32) -> u32 {
     let (mut value, mut size) = (0u32, 4u32);
     let got = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, None, Some(&mut value as *mut _ as *mut _), Some(&mut size)) };
@@ -117,6 +124,7 @@ pub fn follow() -> bool {
         return false;
     }
     *WRITTEN.get() = written;
+    try_on(None);
     if !own().take() {
         return false;
     }
@@ -125,14 +133,76 @@ pub fn follow() -> bool {
     true
 }
 
+/// The style that stays, also while another one is tried on.
+pub fn chosen() -> &'static Own {
+    CHOSEN.get().as_ref().unwrap_or(own())
+}
+
+/// Tries a style on without choosing it; None: back to the chosen one. True: Snipt looks different from here on.
+pub fn try_on(name: Option<&str>) -> bool {
+    let name = name.filter(|n| *n != chosen().style().name);
+    if name.unwrap_or(chosen().style().name) == own().style().name {
+        return false;
+    }
+    match name {
+        Some(name) => {
+            CHOSEN.get().get_or_insert_with(|| own().clone());
+            own().look = name.into();
+        }
+        None => *own() = CHOSEN.get().take().unwrap(),
+    }
+    restyle();
+    true
+}
+
+fn remember() {
+    let all = BEFORE.get();
+    all.push(own().clone());
+    if all.len() > 20 {
+        all.remove(0);
+    }
+}
+
 /// A style chosen in Snipt itself.
 pub fn choose(look: &str, colour: Option<u32>, dark: Option<bool>) {
+    try_on(None);
+    *PULLING.get() = false;
+    if (own().look.as_str(), own().colour, own().dark) != (look, colour, dark) {
+        remember();
+    }
     own().chose(look, colour, dark, false);
     restyle();
 }
 
+/// The colour while it is pulled over the wheel.
+pub fn pull(colour: u32) {
+    try_on(None);
+    if !std::mem::replace(PULLING.get(), true) {
+        remember();
+    }
+    let was = own().clone();
+    own().chose(&was.look, Some(colour), was.dark, false);
+    restyle();
+}
+
+/// The style the last choice replaced, if there was one.
+pub fn before() -> Option<&'static Own> {
+    BEFORE.get().last()
+}
+
+/// Takes the last choice back: the style, its colour, light or dark, and whether Snipt went with the others.
+pub fn undo() {
+    try_on(None);
+    *PULLING.get() = false;
+    if let Some(was) = BEFORE.get().pop() {
+        *own() = was;
+        restyle();
+    }
+}
+
 /// "Make it universal": Dockt, Kept and Typt take Snipt's style.
 pub fn universal() {
+    try_on(None);
     own().universal("Snipt");
     *WRITTEN.get() = kit::written();
 }

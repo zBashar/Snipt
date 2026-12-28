@@ -59,9 +59,13 @@ pub const LIGHTNESS: i32 = 59;
 pub const OWN_COLOUR: i32 = 60;
 /// As Windows, light, dark.
 pub const SHADE_FIRST: i32 = 61;
-const IDS: usize = 64;
+/// The style from before the last choice.
+pub const UNDO: i32 = 64;
+const IDS: usize = 65;
 /// The timer that looks behind the menu again.
 const GLASS_TIMER: usize = 7;
+/// A moment on a style's card before it is tried on, so that passing over it does nothing.
+const TRY_TIMER: usize = 8;
 
 struct Tile {
     icon: Icon,
@@ -270,7 +274,7 @@ impl Widget {
     fn sign(&self, at: &Rect, icon: Icon, tint: &Tint, over: f32, chosen: bool) {
         use crate::kit::Shape;
         let c = colours();
-        let size = 16.0 * self.scale;
+        let size = 16.0 * self.scale * if anim::sliding() { 1.0 + 0.12 * over } else { 1.0 };
         match crate::style::shape().shape {
             Shape::Kashkool => {
                 self.back.fill(at, anim::blend(c.ink, c.accent, over));
@@ -303,7 +307,7 @@ impl Widget {
         let on = self.towards(id, active).max(if held { 1.0 } else { 0.0 });
         self.back.cell(&self.given(at, held), anim::blend(anim::blend(c.panel, c.raise, self.lit(id)), c.accent, on));
         // held down, it gives a little under the finger
-        self.back.draw(icon, &at.shift(0, if held { self.px(1.0) } else { 0 }), 16.0 * self.scale, anim::blend(c.ink, c.accent_ink, on));
+        self.back.draw_lit(icon, &at.shift(0, if held { self.px(1.0) } else { 0 }), 16.0 * self.scale, anim::blend(c.ink, c.accent_ink, on), self.lit(id));
         self.ring(r, id);
         self.zones.push((at, id));
     }
@@ -314,8 +318,9 @@ impl Widget {
         let held = self.hot == id && self.pressed == id;
         let on = self.towards(id, active).max(if held { 1.0 } else { 0.0 });
         let ground = if self.tracked { c.clear } else { c.panel };
-        self.back.cell(&self.given(at, held), anim::blend(anim::blend(ground, c.raise, self.lit(id)), c.accent, on));
-        self.back.write(text, &at.grow(-self.px(4.0)).shift(0, if held { self.px(1.0) } else { 0 }), (if face == Face::Mono { 12.0 } else { 12.5 }) * self.scale, anim::blend(c.ink, c.accent_ink, on), Align::Centre, face, false);
+        self.back.cell(&self.given(at, held), anim::blend(anim::blend(ground, c.raise, self.lit(id)), anim::blend(c.accent, c.accent_ink, 0.1 * self.lit(id)), on));
+        let up = if anim::sliding() && !held { -(self.lit(id) * self.px(1.0) as f32).round() as i32 } else { 0 };
+        self.back.write(text, &at.grow(-self.px(4.0)).shift(0, if held { self.px(1.0) } else { up }), (if face == Face::Mono { 12.0 } else { 12.5 }) * self.scale, anim::blend(c.ink, c.accent_ink, on), Align::Centre, face, false);
         self.ring(r, id);
         self.zones.push((at, id));
     }
@@ -443,15 +448,22 @@ impl Widget {
         self.back.fill(&bx(0, header - 1, size.w, 1), c.rule);
 
         // Six tiles
-        let tile_width = size.w / 3;
+        // each column is as wide as its words ask, so that the last word keeps the same distance from the edge as the first picture
+        let (side, sign, space) = (self.px(10.0), self.px(28.0), self.px(6.0));
+        let mut columns = [0; 3];
+        for (i, tile) in TILES.iter().enumerate() {
+            let all = 2 * side + sign + space + measure(l(tile.name), rules::LABEL * scale, Face::Ui).w;
+            columns[i % 3] = columns[i % 3].max(all);
+        }
+        let spare = size.w - columns.iter().sum::<i32>();
+        let ends = [columns[0] + spare / 2, columns[0] + columns[1] + spare, size.w];
         let tile_height = self.px(TILE);
         let start = if arabic { Align::Right } else { Align::Left };
         for (i, tile) in TILES.iter().enumerate() {
             let column = i as i32 % 3;
-            // no words on the bent edge of liquid glass: the columns stand a little closer
-            let left = column * (tile_width - if liquid { self.px(4.0) } else { 0 });
+            let left = if column == 0 { 0 } else { ends[column as usize - 1] };
             let y = header + i as i32 / 3 * tile_height;
-            let cell = rect(left, y, if column == 2 { size.w } else { left + tile_width }, y + tile_height);
+            let cell = rect(left, y, ends[column as usize], y + tile_height);
             let at = self.flip(cell);
             let id = TILE_FIRST + i as i32;
             let lit = self.beside && self.mode == tile.command;
@@ -464,9 +476,10 @@ impl Widget {
             if !lit {
                 self.back.film(&at, self.px(3.0));
             }
-            let icon = self.flip(bx(cell.left + self.px(10.0), y + (tile_height - self.px(28.0)) / 2, self.px(28.0), self.px(28.0)));
+            let icon = self.flip(bx(cell.left + side, y + (tile_height - sign) / 2, sign, sign));
             self.sign(&icon, tile.icon, tile.tint, over, lit);
-            self.back.write(l(tile.name), &self.flip(rect(cell.left + self.px(44.0), y, cell.right - self.px(4.0), y + tile_height)), rules::LABEL * scale, if lit { c.accent_ink } else { c.ink }, start, Face::Ui, true);
+            let lean = if anim::sliding() { (over * self.px(2.0) as f32).round() as i32 } else { 0 };
+            self.back.write(l(tile.name), &self.flip(rect(cell.left + side + sign + space + lean, y, cell.right - self.px(4.0), y + tile_height)), rules::LABEL * scale, if lit { c.accent_ink } else { c.ink }, start, Face::Ui, true);
             if column != 0 && !loose {
                 self.back.fill(&self.flip(bx(left, y, 1, tile_height)), c.rule);
             }
@@ -630,7 +643,7 @@ impl Widget {
             let a = self.row(&mut y, S::StartWithWindows, None, START_UP, 0);
             self.toggle(a, starts_with_windows(), START_UP);
             // The style has a page of its own
-            let own = crate::style::own().clone();
+            let own = crate::style::chosen().clone();
             let name = format!("{}  {}", own.style().name, if arabic { "\u{2039}" } else { "\u{203A}" });
             let wide = self.px(96.0).max(measure(&name, rules::LABEL * scale, Face::Ui).w + self.px(24.0));
             let a = self.row(&mut y, S::Style, Some(l(if own.follow { S::StyleShared } else { S::StyleOwn })), NONE, wide);
@@ -658,7 +671,7 @@ impl Widget {
         let scale = self.scale;
         let arabic = settings().arabic;
         let start = if arabic { Align::Right } else { Align::Left };
-        let own = crate::style::own().clone();
+        let own = crate::style::chosen().clone();
         let (edge, gap) = (self.px(rules::EDGE), self.px(8.0));
         let wide = self.px(WIDTH);
         // back, and what this page is
@@ -667,6 +680,11 @@ impl Widget {
         let side = self.px(28.0);
         self.button(bx(edge, y + (top.h() - side) / 2, side, side), if arabic { "\u{203A}" } else { "\u{2039}" }, STYLE_BACK, false, Face::Ui);
         self.back.say(l(S::Style), &self.flip(rect(edge + side + self.px(10.0), y, wide - edge, y + top.h())), rules::TITLE * scale, colours().ink, start);
+        if crate::style::before().is_some() {
+            let word = l(S::Undo);
+            let all = measure(word, rules::LABEL * scale, Face::Ui).w + self.px(24.0);
+            self.button(bx(wide - edge - all, y + (top.h() - side) / 2, all, side), word, UNDO, false, Face::Ui);
+        }
         y += top.h() + self.px(4.0);
 
         let (card, high) = ((wide - 2 * edge - gap) / 2, self.px(46.0));
@@ -788,7 +806,7 @@ impl Widget {
         self.back.block_round(&mark, 0xFF000000 | t.accent_edge, small);
         self.back.block_round(&mark.grow(-1), 0xFF000000 | t.accent, (small - 1.0).max(0.0));
         let ink = if style.shape == Shape::Aero { solid(t.text, t.sheet) } else { solid(t.text, t.under()) };
-        let name = if style.capitals { style.name.to_uppercase() } else { style.name.to_string() };
+        let name = if style.capitals { style.name.to_uppercase() } else { style.name.to_string() } + if chosen { " \u{2713}" } else { "" };
         let words = self.flip(rect(r.left + self.px(12.0), r.top + if style.shape == Shape::Mac { self.px(8.0) } else { 0 }, r.right - self.px(28.0), r.bottom));
         self.back.write(&name, &words, if style.mono { 11.5 } else { 13.0 } * self.scale, ink, if settings().arabic { Align::Right } else { Align::Left }, if style.mono { Face::Mono } else { Face::Ui }, false);
         self.zones.push((at, id));
@@ -812,9 +830,9 @@ impl Widget {
     }
 
     fn wear(&mut self, colour: u32) {
-        let own = crate::style::own().clone();
+        let own = crate::style::chosen().clone();
         if own.colour != Some(colour) {
-            crate::style::choose(&own.look, Some(colour), own.dark);
+            crate::style::pull(colour);
             self.refresh();
         }
     }
@@ -853,9 +871,34 @@ impl Widget {
             glow.set(if i as i32 == id && id != NONE { 1.0 } else { 0.0 });
         }
         self.refresh();
+        self.soon();
         if self.glow.iter().any(|g| !g.resting()) {
             anim::want_frames(self.hwnd);
         }
+    }
+
+    /// The style whose card the mouse or the keyboard is on.
+    fn tried(&self) -> Option<&'static str> {
+        let id = if self.hot != NONE { self.hot } else { self.focus };
+        (self.styles && (STYLE_FIRST..WHEEL).contains(&id)).then(|| crate::kit::STYLES[(id - STYLE_FIRST) as usize].name)
+    }
+
+    /// Another card, or none: in a moment the menu wears it.
+    fn soon(&self) {
+        if self.styles && !self.hwnd.is_invalid() {
+            unsafe { SetTimer(Some(self.hwnd), TRY_TIMER, 120, None) };
+        }
+    }
+
+    /// Wears the style under the mouse, or the chosen one again.
+    pub fn try_on(&mut self) {
+        if crate::style::try_on(self.tried()) {
+            self.take_glass();
+            if !self.hwnd.is_invalid() {
+                round_window(self.hwnd, true);
+            }
+        }
+        self.refresh();
     }
 
     /// On a small screen at a high zoom level, shrink rather than run off the edge.
@@ -984,7 +1027,7 @@ impl Widget {
             START_LINK => set_shortcut(Place::StartMenu, !has_shortcut(Place::StartMenu)),
             DESKTOP_LINK => set_shortcut(Place::Desktop, !has_shortcut(Place::Desktop)),
             THEME => {
-                let own = crate::style::own().clone();
+                let own = crate::style::chosen().clone();
                 crate::style::choose(&own.look, own.colour, Some(!s.dark));
             }
             LANGUAGE => s.arabic = !s.arabic,
@@ -1048,19 +1091,26 @@ impl Widget {
             STYLE_PAGE | STYLE_BACK => {
                 self.styles = id == STYLE_PAGE;
                 self.focus = NONE;
-                return self.refresh();
+                self.point_at(NONE);
+                return self.try_on();
             }
             STYLE_FIRST..WHEEL => {
-                let own = crate::style::own().clone();
+                let own = crate::style::chosen().clone();
                 crate::style::choose(crate::kit::STYLES[(id - STYLE_FIRST) as usize].name, own.colour, own.dark);
             }
             OWN_COLOUR => {
-                let own = crate::style::own().clone();
+                let own = crate::style::chosen().clone();
                 crate::style::choose(&own.look, None, own.dark);
             }
             SHADE_FIRST..=63 => {
-                let own = crate::style::own().clone();
+                let own = crate::style::chosen().clone();
                 crate::style::choose(&own.look, own.colour, [None, Some(false), Some(true)][(id - SHADE_FIRST) as usize]);
+            }
+            UNDO => {
+                if crate::style::before().is_none() {
+                    return;
+                }
+                crate::style::undo();
             }
             UNIVERSAL => {
                 crate::style::universal();
@@ -1148,6 +1198,13 @@ impl Window for Widget {
             WM_TIMER if w.0 == GLASS_TIMER => {
                 if crate::glass::on() && unsafe { IsWindowVisible(hwnd) }.as_bool() && self.take_glass() {
                     self.refresh();
+                }
+                return LRESULT(0);
+            }
+            WM_TIMER if w.0 == TRY_TIMER => {
+                unsafe { _ = KillTimer(Some(hwnd), TRY_TIMER) };
+                if self.pressed == NONE && !self.hiding {
+                    self.try_on();
                 }
                 return LRESULT(0);
             }
@@ -1311,6 +1368,14 @@ impl Window for Widget {
                     return LRESULT(0);
                 }
                 if message != WM_SYSKEYDOWN {
+                    if self.open && self.styles && (vk == VK_ESCAPE || vk == VK_BACK) {
+                        self.choose(STYLE_BACK); // back to the settings, with the style that was on
+                        return LRESULT(0);
+                    }
+                    if self.open && self.styles && vk.0 == b'Z' as u16 && held(VK_CONTROL) {
+                        self.choose(UNDO);
+                        return LRESULT(0);
+                    }
                     if vk == VK_ESCAPE {
                         if self.beside {
                             app::cancel_capture();
@@ -1347,10 +1412,15 @@ impl Window for Widget {
                                 }
                             }
                         }
-                        if count > 0 {
+                        // the cards of the styles stand two by two
+                        let below = self.focus + if vk == VK_UP { -2 } else { 2 };
+                        if (vk == VK_UP || vk == VK_DOWN) && (STYLE_FIRST..WHEEL).contains(&self.focus) && (STYLE_FIRST..WHEEL).contains(&below) {
+                            self.focus = below;
+                        } else if count > 0 {
                             self.focus = self.zones[((at + if backwards { -1 } else { 1 } + count) % count) as usize].1;
                         }
                         self.refresh();
+                        self.soon();
                         return LRESULT(0);
                     }
                     if (vk == VK_RETURN || vk == VK_SPACE) && self.focus != NONE {
@@ -1508,6 +1578,7 @@ pub fn choose_beside(mode: Command) {
 /// Gone at once.
 pub fn close_widget() {
     if let Some(mut widget) = WIDGET.get().take() {
+        crate::style::try_on(None);
         if !widget.hwnd.is_invalid() {
             widget.close_now();
         }
@@ -1521,6 +1592,9 @@ pub fn dismiss_widget() {
     if widget.recording != NONE {
         widget.recording = NONE;
         app::apply_hotkeys();
+    }
+    if crate::style::try_on(None) {
+        widget.refresh(); // a style only tried on does not stay
     }
     widget.hiding = false;
     let slide = widget.slide();

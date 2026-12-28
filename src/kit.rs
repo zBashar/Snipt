@@ -139,6 +139,26 @@ pub const STYLES: [Style; 8] = [
         motion: motion(360, 220, 0.98, 10., 1., 0.97) },
 ];
 
+/// The notch floats in every style: this far below the top edge of the screen, in units. Nothing joins it to the edge.
+/// The strip kept free for it is `NOTCH_GAP` above it, the notch, and as much below.
+pub const NOTCH_GAP: f32 = 7.;
+/// How tall it is while it is small.
+pub const NOTCH_HIGH: f32 = 32.;
+/// How round the notch is at most once it has grown into a board.
+pub const NOTCH_ROUND: f32 = 30.;
+
+impl Style {
+    /// Do Linux and Kashkool keep their square corners? They do, also on the notch.
+    pub fn square(&self) -> bool {
+        self.corners[0] <= 0.
+    }
+
+    /// The corner of a notch that is `high` units tall: a full pill while it is small, square in the square styles.
+    pub fn notch(&self, high: f32) -> f32 {
+        if self.square() { 0. } else { (high / 2.).clamp(0., NOTCH_ROUND) }
+    }
+}
+
 /// The style every program starts with.
 pub const START: &str = "Windows";
 
@@ -728,6 +748,17 @@ mod tests {
         assert_eq!(find("sequoia"), Some((1, 0x0A84FF)));
         assert!(find("Nothing").is_none());
         assert_eq!(STYLES[0].name, START);
+    }
+
+    #[test]
+    fn the_notch_floats_as_a_pill_or_square() {
+        assert!(NOTCH_GAP > 0.);
+        for s in &STYLES {
+            let square = matches!(s.shape, Shape::Linux | Shape::Kashkool);
+            assert_eq!(s.square(), square);
+            assert_eq!(s.notch(NOTCH_HIGH), if square { 0. } else { 16. });
+            assert_eq!(s.notch(300.), if square { 0. } else { NOTCH_ROUND });
+        }
     }
 
     #[test]
