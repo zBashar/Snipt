@@ -43,7 +43,7 @@ const fn style(name: &'static str, shape: Shape, palette: usize, dark: Option<bo
 
 /// The styles, in the order they are offered. New ones go at the end, before nothing is renamed: the name is
 /// what is written to the files.
-pub const STYLES: [Style; 12] = [
+pub const STYLES: [Style; 15] = [
     style("Island", Shape::Mac, 35, Some(true), 6),
     style("Windows", Shape::Windows, 0, None, 0),
     style("Mac", Shape::Mac, 0, Some(true), 7),
@@ -56,6 +56,10 @@ pub const STYLES: [Style; 12] = [
     style("Wallpaper", Shape::Mac, 0, None, 1),
     style("Terminal", Shape::Kashkool, 8, Some(true), 1),
     style("Kashkool", Shape::Kashkool, 9, None, 1),
+    // In the way of the desktops of Linux.
+    style("GNOME", Shape::Mac, 25, None, 1),
+    style("Plasma", Shape::Windows, 26, None, 1),
+    style("Tiling", Shape::Windows, 32, Some(true), 1),
 ];
 
 /// The style every program starts with.
@@ -63,7 +67,7 @@ pub const START: &str = "Island";
 
 /// Names that are no longer offered: the style that stands in, and the colour
 /// (a place in `PALETTES`, 0 for none) it brings along.
-pub const BEFORE: [(&str, &str, usize); 53] = [
+pub const BEFORE: [(&str, &str, usize); 52] = [
     ("Vista", "Aero", 11), ("Sand", "Windows", 2), ("Rose", "Windows", 3), ("Forest", "Windows", 4),
     ("Ocean", "Windows", 5), ("Lavender", "Windows", 6), ("Graphite", "Windows", 1), ("Black", "Pure black", 8),
     ("Sunset", "Windows", 12), ("Mint", "Windows", 13), ("Coffee", "Midnight", 14), ("Neon", "Midnight", 15),
@@ -71,7 +75,7 @@ pub const BEFORE: [(&str, &str, usize); 53] = [
     ("Black ice", "Pure black", 17), ("Black gold", "Pure black", 18), ("Black rose", "Pure black", 19), ("Black mint", "Pure black", 20),
     ("Black lines", "Terminal", 16), ("White glass", "Pure white", 0), ("Milk", "Pure white", 0), ("Paper", "Pure white", 22),
     ("Snow", "Pure white", 23), ("Frost", "Pure white", 23), ("White lines", "Kashkool", 21), ("Sequoia", "Mac", 24),
-    ("GNOME", "Windows", 25), ("KDE", "Windows", 26), ("Ubuntu", "Midnight", 27), ("Nord", "Midnight", 28),
+    ("KDE", "Plasma", 0), ("Ubuntu", "Midnight", 27), ("Nord", "Midnight", 28),
     ("Dracula", "Midnight", 29), ("Catppuccin", "Midnight", 30), ("Gruvbox", "Midnight", 31), ("Tokyo Night", "Midnight", 32),
     ("Solarized", "Windows", 33), ("Rose Pine", "Midnight", 34), ("Clear", "Frosted", 0), ("Smoke", "Frosted", 0),
     ("Clear smoke", "Frosted", 0), ("Milk glass", "Frosted", 0), ("Clear milk", "Frosted", 0), ("Wall frost", "Frosted", 0),

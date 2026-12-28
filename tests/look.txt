@@ -33,3 +33,6 @@ style-terminal-dark
 style-terminal-light
 style-kashkool-dark
 style-kashkool-light
+style-gnome-dark
+style-plasma-light
+style-tiling-dark
