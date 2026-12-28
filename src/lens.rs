@@ -318,7 +318,7 @@ mod tests {
     use crate::kit::{Own, tints};
 
     fn liquid(dark: bool) -> Tints {
-        tints(&Own { look: "Liquid".into(), dark: Some(dark), ..Own::default() }, dark, (0x005FB8, 0x60CDFF), true, None)
+        tints(&Own { look: "Liquid Glass".into(), dark: Some(dark), ..Own::default() }, dark, (0x005FB8, 0x60CDFF), true)
     }
 
     #[test]

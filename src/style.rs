@@ -2,7 +2,7 @@
 //! in all of them), and goes with the one they share until someone chooses a style in Snipt itself.
 
 use crate::base::*;
-use crate::kit::{self, Own, Tints};
+use crate::kit::{self, Own, Shape, Tints};
 use crate::settings::settings;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RegGetValueW};
@@ -17,8 +17,6 @@ struct Windows {
 }
 
 static WINDOWS: Ui<Option<Windows>> = Ui::new(None);
-/// The colour of the desktop picture, when the program that shared the style knew it.
-static PICTURE: Ui<Option<u32>> = Ui::new(None);
 /// When the shared file was last looked at.
 static WRITTEN: Ui<u64> = Ui::new(0);
 
@@ -59,7 +57,7 @@ pub fn own() -> &'static mut Own {
 pub fn restyle() {
     *WINDOWS.get() = None;
     let w = windows();
-    let t = kit::tints(own(), w.dark, w.accent, w.see_through, *PICTURE.get());
+    let t = kit::tints(own(), w.dark, w.accent, w.see_through);
     let s = settings();
     // `glass` now only says whether Windows lets things be seen through; the style decides the rest
     (s.dark, s.glass) = (t.dark, w.see_through);
@@ -67,9 +65,9 @@ pub fn restyle() {
 
 /// Every colour and size of the style as it is drawn now.
 pub fn look() -> Tints {
-    static LAST: Ui<Option<((String, usize, bool, bool), Tints)>> = Ui::new(None);
+    static LAST: Ui<Option<((String, Option<u32>, bool, bool), Tints)>> = Ui::new(None);
     let s = settings();
-    let key = (own().look.clone(), own().tone, s.dark, crate::glass::allowed());
+    let key = (own().look.clone(), own().colour, s.dark, crate::glass::allowed());
     if let Some((had, tints)) = LAST.get() {
         if *had == key {
             return *tints;
@@ -77,9 +75,30 @@ pub fn look() -> Tints {
     }
     let w = windows();
     let chosen = Own { dark: Some(s.dark), ..own().clone() };
-    let tints = kit::tints(&chosen, w.dark, w.accent, crate::glass::allowed(), *PICTURE.get());
+    let tints = kit::tints(&chosen, w.dark, w.accent, crate::glass::allowed());
     *LAST.get() = Some((key, tints));
     tints
+}
+
+/// How another style would look here, for choosing: with the same colour, light or dark.
+pub fn look_of(name: &str) -> Tints {
+    let w = windows();
+    kit::tints(&Own { look: name.into(), dark: Some(settings().dark), ..own().clone() }, w.dark, w.accent, true)
+}
+
+/// The style itself: its corners, letters and motion.
+pub fn shape() -> &'static kit::Style {
+    own().style()
+}
+
+/// Do rows and tiles light up as round pieces of their own, with no lines between them? The square styles rule lines.
+pub fn loose() -> bool {
+    !matches!(shape().shape, Shape::Kashkool | Shape::Linux)
+}
+
+/// Do buttons that belong together lie on one piece?
+pub fn grouped() -> bool {
+    matches!(shape().shape, Shape::Mac | Shape::Liquid | Shape::Clear | Shape::Frosted)
 }
 
 /// The corner of a button or a field that is `tall`, in pixels: the style's, growing with the size of things.
@@ -98,7 +117,6 @@ pub fn follow() -> bool {
         return false;
     }
     *WRITTEN.get() = written;
-    *PICTURE.get() = kit::Shared::read().and_then(|s| s.accent);
     if !own().take() {
         return false;
     }
@@ -108,13 +126,13 @@ pub fn follow() -> bool {
 }
 
 /// A style chosen in Snipt itself.
-pub fn choose(look: &str, tone: usize, dark: Option<bool>) {
-    own().chose(look, tone, dark, false);
+pub fn choose(look: &str, colour: Option<u32>, dark: Option<bool>) {
+    own().chose(look, colour, dark, false);
     restyle();
 }
 
 /// "Make it universal": Dockt, Kept and Typt take Snipt's style.
 pub fn universal() {
-    own().universal("Snipt", *PICTURE.get());
+    own().universal("Snipt");
     *WRITTEN.get() = kit::written();
 }

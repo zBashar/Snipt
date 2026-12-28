@@ -468,7 +468,7 @@ fn test_history() {
             // the same in liquid glass
             let before = snipt::style::own().look.clone();
             for dark in [true, false] {
-                (snipt::style::own().look, settings().dark) = ("Liquid".to_string(), dark);
+                (snipt::style::own().look, settings().dark) = ("Liquid Glass".to_string(), dark);
                 h.render();
                 shot(&h.back, if dark { "liquid-dark-history" } else { "liquid-light-history" });
             }

@@ -47,13 +47,19 @@ pub const START_UP: i32 = 43;
 pub const QUIT: i32 = 44;
 pub const GLASS: i32 = 45;
 pub const DONATE: i32 = 46;
-/// The style before and the one after, in the order every program offers them.
-pub const STYLE_BEFORE: i32 = 47;
-pub const STYLE_NEXT: i32 = 48;
+/// To the page of the styles, and back from it.
+pub const STYLE_PAGE: i32 = 47;
+pub const STYLE_BACK: i32 = 48;
 pub const UNIVERSAL: i32 = 49;
-/// The colours beside the styles, as many as `kit::TONES`.
-pub const TONE_FIRST: i32 = 50;
-const IDS: usize = 61;
+/// The styles, in the order every program offers them.
+pub const STYLE_FIRST: i32 = 50;
+/// The wheel of colours, how light they are on it, and back to the style's own colour.
+pub const WHEEL: i32 = 58;
+pub const LIGHTNESS: i32 = 59;
+pub const OWN_COLOUR: i32 = 60;
+/// As Windows, light, dark.
+pub const SHADE_FIRST: i32 = 61;
+const IDS: usize = 64;
 /// The timer that looks behind the menu again.
 const GLASS_TIMER: usize = 7;
 
@@ -81,7 +87,8 @@ const HELP: f32 = 40.0;
 const DELAY: f32 = 48.0;
 const ROW: f32 = 44.0;
 const FOOTER: f32 = 42.0;
-const ROWS: i32 = 15;
+const ROWS: i32 = 13;
+const DISC: f32 = 124.0;
 pub const DONATE_LINK: &str = "https://github.com/sponsors/zBashar";
 const CLOSED: f32 = HEADER + 2.0 * TILE + VIDEO_ROW + HELP + DELAY;
 
@@ -91,6 +98,10 @@ pub struct Widget {
     pub scale: f32,
     /// Is the settings menu unfolded?
     pub open: bool,
+    /// The settings show the page of the styles.
+    pub styles: bool,
+    /// The wheel as it was drawn last: its size, how light it is, the picture.
+    disc: Option<(i32, i32, Image)>,
     /// Is it next to the capture screen, or open on its own?
     pub beside: bool,
     /// What the capture screen is doing.
@@ -125,6 +136,29 @@ pub struct Widget {
     glass_at: f64,
 }
 
+/// The wheel of colours as a picture, with nothing outside it. Drawn at half size: it has no edges but its own.
+fn wheel_picture(side: i32, light: f32) -> Image {
+    let mut picture = Image::new(side, side);
+    let half = side as f32 / 2.0;
+    let small = (side / 2).max(1);
+    let colours: Vec<u32> = (0..small * small)
+        .map(|i| {
+            let (x, y) = (((i % small) as f32 + 0.5) / small as f32 * 2.0 - 1.0, ((i / small) as f32 + 0.5) / small as f32 * 2.0 - 1.0);
+            crate::colour::wheel(y.atan2(x) / std::f32::consts::TAU, x.hypot(y), light)
+        })
+        .collect();
+    for y in 0..side {
+        for x in 0..side {
+            let far = (x as f32 + 0.5 - half).hypot(y as f32 + 0.5 - half);
+            let a = (half - far).clamp(0.0, 1.0);
+            let c = colours[((y / 2).min(small - 1) * small + (x / 2).min(small - 1)) as usize];
+            let part = |shift: u32| (((c >> shift & 255) as f32 * a) as u32) << shift;
+            picture.px[(y * side + x) as usize] = ((a * 255.0) as u32) << 24 | part(16) | part(8) | part(0);
+        }
+    }
+    picture
+}
+
 static WIDGET: Ui<Option<Box<Widget>>> = Ui::new(None);
 static LEFT_AT: Ui<u64> = Ui::new(0); // when the user last clicked away from it
 
@@ -135,6 +169,8 @@ impl Widget {
             back: Surface::default(),
             scale: 1.0,
             open: false,
+            styles: false,
+            disc: None,
             beside: false,
             mode: Command::None,
             screen,
@@ -197,7 +233,7 @@ impl Widget {
 
     fn ring(&self, r: Rect, id: i32) {
         if self.focus == id {
-            self.back.frame(&self.flip(r).grow(self.px(2.0)), colours().accent, 1.max(self.px(2.0)));
+            self.back.frame(&self.flip(r).grow(self.px(2.0)), colours().accent_edge, 1.max(self.px(2.0)));
         }
     }
 
@@ -213,19 +249,50 @@ impl Widget {
         level.now
     }
 
-    /// Liquid glass gives way as soon as it is pressed, not only when it is let go: to 97 % of its size.
+    /// Most styles give way as soon as they are pressed, not only when they are let go.
     fn given(&self, at: Rect, held: bool) -> Rect {
-        if !(held && crate::glass::liquid() && anim::sliding()) {
+        let press = crate::style::shape().motion.press;
+        if !(held && press < 1.0 && anim::sliding()) {
             return at;
         }
-        at.grow(-1.max((at.w().min(self.px(80.0)) as f32 * (1.0 - crate::lens::PRESS.0) / 2.0).round() as i32))
+        at.grow(-1.max((at.w().min(self.px(80.0)) as f32 * (1.0 - press) / 2.0).round() as i32))
     }
 
-    /// Buttons that belong together share one piece on liquid glass: it is drawn first, and they lie on it bare.
+    /// Buttons that belong together share one piece in some styles: it is drawn first, and they lie on it bare.
     fn track(&mut self, area: Rect) {
-        if crate::glass::liquid() {
+        if crate::style::grouped() {
             self.back.cell(&self.flip(area), colours().panel);
             self.tracked = true;
+        }
+    }
+
+    /// The picture of a tool, each style in its own way: in an inked box, on a coloured piece, or the lines alone.
+    fn sign(&self, at: &Rect, icon: Icon, tint: &Tint, over: f32, chosen: bool) {
+        use crate::kit::Shape;
+        let c = colours();
+        let size = 16.0 * self.scale;
+        match crate::style::shape().shape {
+            Shape::Kashkool => {
+                self.back.fill(at, anim::blend(c.ink, c.accent, over));
+                self.back.fill(&at.grow(-1), anim::blend(tint.fill(), c.accent, over));
+                self.back.draw(icon, at, size, anim::blend(tint.line(), c.accent_ink, over));
+            }
+            // white on a full colour, as Mac's settings have them
+            Shape::Mac => {
+                self.back.block_round(&at.grow(-self.px(1.0)), tint.full(), self.px(6.0) as f32);
+                self.back.draw(icon, at, size, 0xFFFFFFFF);
+            }
+            Shape::Liquid | Shape::Aero => {
+                self.back.cell(at, tint.fill());
+                self.back.draw(icon, at, size, tint.line());
+            }
+            Shape::Frosted => {
+                self.back.block_round(at, c.panel, at.h() as f32 / 2.0);
+                self.back.draw(icon, at, size, if chosen { c.accent_ink } else { c.ink });
+            }
+            Shape::Windows => self.back.draw(icon, at, size * 1.15, if chosen { c.accent_ink } else { tint.line() }),
+            Shape::Linux => self.back.draw(icon, at, size, if chosen { c.accent_ink } else { c.accent_text }),
+            Shape::Clear => self.back.draw(icon, at, size * 1.15, if chosen { c.accent_ink } else { c.ink }),
         }
     }
 
@@ -283,7 +350,7 @@ impl Widget {
         // The block slides across, a little wider on the way, and the colour comes with it
         let t = self.towards(id, on);
         let across = if anim::sliding() { t } else if on { 1.0 } else { 0.0 }; // the colour may fade; the block travels only if Windows lets things move
-        self.back.cell(&at, anim::blend(anim::blend(if crate::glass::liquid() { c.panel } else { c.bg }, c.raise, self.lit(id)), c.accent, t));
+        self.back.cell(&at, anim::blend(anim::blend(if c.bg == 0 { c.panel } else { c.bg }, c.raise, self.lit(id)), c.accent, t));
         let knob = self.px(16.0);
         let inset = (track.h() - knob) / 2;
         let stretch = (self.px(4.0) as f32 * (1.0 - (2.0 * across - 1.0).abs())).round() as i32;
@@ -296,6 +363,7 @@ impl Widget {
     fn row(&mut self, y: &mut i32, label: S, note: Option<&str>, id: i32, control_width: i32) -> Rect {
         let c = colours();
         let row = bx(0, *y, self.px(WIDTH), self.px(ROW));
+        self.back.film(&row, self.px(3.0));
         if id != NONE {
             let lit = self.lit(id);
             if lit > 0.0 {
@@ -334,7 +402,7 @@ impl Widget {
         if crate::glass::on() && self.glass.is_none() {
             self.take_glass();
         }
-        self.back.ground(None, c.panel, scale); // under it all, wherever the glass does not reach
+        self.back.ground(None, c.ground, scale); // under it all, wherever the glass does not reach
         // the glass is as large as what shows of the menu now, though the rest of it is drawn already
         let shown = if self.hwnd.is_invalid() { size } else { self.shown() };
         let origin = place_at_home(&self.home, shown, &self.screen);
@@ -343,11 +411,14 @@ impl Widget {
         }
         crate::glass::outline(self.hwnd, shown, scale);
         let liquid = crate::glass::liquid();
-        let inset = self.px(4.0);
+        let loose = crate::style::loose();
+        let inset = self.px(if crate::style::look().gloss > 0.0 { 8.0 } else { 4.0 });
 
         // Header, on graph paper
         let header = self.px(HEADER);
         self.back.paper(&bx(0, 0, size.w, header), scale);
+        self.back.page(&rect(0, header, size.w, shown.h.max(self.px(CLOSED))), scale);
+        self.back.film(&bx(0, 0, size.w, header), self.px(4.0));
         let mark_height = (17.0 * scale).round();
         let mark_width = 152.0 * mark_height / 32.0;
         self.back.wordmark(if arabic { size.w as f32 - rules::EDGE * scale - mark_width } else { rules::EDGE * scale }, ((header as f32 - mark_height) / 2.0).round(), mark_height, c.ink);
@@ -365,7 +436,7 @@ impl Widget {
         self.button(bx(x, top, wide, side), if arabic { "EN" } else { "عربي" }, LANGUAGE, false, Face::Ui);
         x -= side + gap;
         self.icon_button(bx(x, top, side, side), if settings().dark { Icon::Sun } else { Icon::Moon }, THEME, false);
-        self.back.fill(&bx(0, header - 1, size.w, 1), c.line);
+        self.back.fill(&bx(0, header - 1, size.w, 1), c.rule);
 
         // Six tiles
         let tile_width = size.w / 3;
@@ -386,17 +457,18 @@ impl Widget {
             } else if over > 0.0 {
                 self.back.wash(&at, anim::blend(c.clear, c.raise, over), inset);
             }
+            if !lit {
+                self.back.film(&at, self.px(3.0));
+            }
             let icon = self.flip(bx(cell.left + self.px(10.0), y + (tile_height - self.px(28.0)) / 2, self.px(28.0), self.px(28.0)));
-            if !liquid {
-                self.back.fill(&icon, anim::blend(c.ink, c.accent, over));
-            }
-            self.back.wash(&icon.grow(if liquid { 0 } else { -1 }), anim::blend(tile.tint.fill(), c.accent, over), 0);
-            self.back.draw(tile.icon, &icon, 16.0 * scale, anim::blend(tile.tint.line(), c.accent_ink, over));
+            self.sign(&icon, tile.icon, tile.tint, over, lit);
             self.back.write(l(tile.name), &self.flip(rect(cell.left + self.px(44.0), y, cell.right - self.px(4.0), y + tile_height)), rules::LABEL * scale, if lit { c.accent_ink } else { c.ink }, start, Face::Ui, true);
-            if column != 0 {
-                self.back.fill(&self.flip(bx(left, y, 1, tile_height)), c.line);
+            if column != 0 && !loose {
+                self.back.fill(&self.flip(bx(left, y, 1, tile_height)), c.rule);
             }
-            self.back.fill(&bx(0, y + tile_height - 1, size.w, 1), c.line);
+            if !loose || i > 2 {
+                self.back.fill(&bx(0, y + tile_height - 1, size.w, 1), c.rule);
+            }
             self.zones.push((at, id));
         }
 
@@ -413,14 +485,13 @@ impl Widget {
             } else if over > 0.0 {
                 self.back.wash(&rect(1, row.top, row.right - 1, row.bottom - 1), anim::blend(c.clear, c.raise, over), inset - 1);
             }
+            if !chosen {
+                self.back.film(&row, inset - 1);
+            }
             self.zones.push((row, VIDEO));
             let icon = self.flip(bx(self.px(10.0), y + (video_height - self.px(28.0)) / 2, self.px(28.0), self.px(28.0)));
             let lit = if chosen { 0.0 } else if rolling { 1.0 } else { over };
-            if !liquid {
-                self.back.fill(&icon, anim::blend(c.ink, c.accent, lit));
-            }
-            self.back.wash(&icon.grow(if liquid { 0 } else { -1 }), anim::blend(ORANGE.fill(), c.accent, lit), 0);
-            self.back.draw(if rolling { Icon::StopSquare } else { Icon::Video }, &icon, 16.0 * scale, anim::blend(ORANGE.line(), c.accent_ink, lit));
+            self.sign(&icon, if rolling { Icon::StopSquare } else { Icon::Video }, &ORANGE, lit, chosen);
             const LINES: [i32; 3] = [1080, 1440, 2160];
             let using = crate::video::video_lines(&self.screen);
             let names = LINES.map(|n| format!("{n}p"));
@@ -442,7 +513,7 @@ impl Widget {
             }
             self.tracked = false;
             y += video_height;
-            self.back.fill(&bx(0, y - 1, size.w, 1), c.line);
+            self.back.fill(&bx(0, y - 1, size.w, 1), c.rule);
         }
 
         // One plain sentence about the button under the pointer, or about what the capture screen is doing now
@@ -468,14 +539,16 @@ impl Widget {
             }
             let help_height = self.px(HELP);
             self.back.fill(&bx(1, y, size.w - 2, help_height - 1), c.bg);
+            self.back.film(&bx(0, y, size.w, help_height), self.px(3.0));
             self.back.write(l(help), &rect(self.px(rules::EDGE), y, size.w - self.px(rules::EDGE), y + help_height - 1), rules::LABEL * scale, c.ink, start, Face::Ui, true);
             y += help_height;
-            self.back.fill(&bx(0, y - 1, size.w, 1), c.line);
+            self.back.fill(&bx(0, y - 1, size.w, 1), c.rule);
         }
 
         // Delay
         let delay_height = self.px(DELAY);
         let up = if liquid { self.px(4.0) } else { 0 };
+        self.back.film(&bx(0, y, size.w, delay_height), self.px(3.0));
         self.back.say(l(S::Delay), &self.flip(rect(self.px(rules::EDGE), y + self.px(5.0) - up, self.px(140.0), y + self.px(26.0) - up)), rules::BODY * scale, c.ink, start);
         self.back.say(l(S::DelayNote), &self.flip(rect(self.px(rules::EDGE), y + self.px(24.0) - up, size.w - self.px(150.0), y + self.px(42.0) - up)), rules::LABEL * scale, c.muted, start);
         let none = measure(l(S::Now), rules::LABEL * scale, Face::Ui).w + self.px(20.0);
@@ -490,8 +563,11 @@ impl Widget {
         self.tracked = false;
         y += delay_height;
 
-        if size.h > self.px(CLOSED) {
-            self.back.fill(&bx(0, y - 1, size.w, 1), c.line);
+        if size.h > self.px(CLOSED) && self.styles {
+            self.back.fill(&bx(0, y - 1, size.w, 1), c.rule);
+            self.style_page(y);
+        } else if size.h > self.px(CLOSED) {
+            self.back.fill(&bx(0, y - 1, size.w, 1), c.rule);
             let s = settings().clone();
             // first of all: which version this is, and a newer one, all in this line
             let (ready, looking) = (app::update_is_ready(), app::update_is_coming());
@@ -545,53 +621,12 @@ impl Widget {
             self.toggle(a, s.test_versions, TEST_VERSIONS);
             let a = self.row(&mut y, S::StartWithWindows, None, START_UP, 0);
             self.toggle(a, starts_with_windows(), START_UP);
-            // The style: the same list, under the same names, as in Dockt, Kept and Typt
+            // The style has a page of its own
             let own = crate::style::own().clone();
-            let a = self.row(&mut y, S::Style, Some(l(if own.follow { S::StyleShared } else { S::StyleOwn })), NONE, self.px(160.0));
-            let step = a.h();
-            // the arrows point the way the eye reads
-            let (before, next) = if arabic { ("\u{203A}", "\u{2039}") } else { ("\u{2039}", "\u{203A}") };
-            self.track(bx(a.right - self.px(160.0), a.top, self.px(160.0), a.h()));
-            self.button(bx(a.right - self.px(160.0), a.top, step, a.h()), before, STYLE_BEFORE, false, Face::Ui);
-            self.button(bx(a.right - step, a.top, step, a.h()), next, STYLE_NEXT, false, Face::Ui);
-            let name = bx(a.right - self.px(160.0) + step - 1, a.top, self.px(160.0) - 2 * step + 2, a.h());
-            if !self.tracked {
-                self.back.cell(&self.flip(name), c.panel);
-            }
-            self.tracked = false;
-            self.back.write(own.style().name, &self.flip(name), rules::LABEL * scale, c.ink, Align::Centre, Face::Ui, false);
-            // its colours, in one line: the style's own first
-            {
-                let row = bx(0, y, self.px(WIDTH), self.px(ROW));
-                self.back.fill(&bx(self.px(rules::EDGE), y, row.w() - self.px(2.0 * rules::EDGE), 1), c.soft);
-                let count = crate::kit::TONES.len() as i32;
-                let side = self.px(22.0);
-                let room = row.w() - self.px(2.0 * rules::EDGE);
-                let gap = (room - count * side) / (count - 1);
-                let look = crate::style::look();
-                for (i, tone) in crate::kit::TONES.into_iter().enumerate() {
-                    let id = TONE_FIRST + i as i32;
-                    let at = bx(self.px(rules::EDGE) + i as i32 * (side + gap), y + (row.h() - side) / 2, side, side);
-                    let colour = if tone == 0 { c.muted } else { 0xFF000000 | crate::kit::PALETTES[tone].1[if look.dark { 5 } else { 4 }] };
-                    let chosen = own.tone == tone;
-                    let lit = self.lit(id).max(if chosen { 1.0 } else { 0.0 });
-                    let flipped = self.flip(at);
-                    if lit > 0.0 {
-                        self.back.cell(&flipped.grow(self.px(3.0)), anim::blend(c.clear, c.raise, lit));
-                    }
-                    self.back.block(&flipped, colour);
-                    if tone == 0 {
-                        // the style's own colours: the accent inside
-                        self.back.block(&flipped.grow(-self.px(6.0)), c.accent);
-                    }
-                    self.ring(at, id);
-                    self.zones.push((flipped.grow(self.px(3.0)), id));
-                }
-                y += self.px(ROW);
-            }
-            let all = measure(l(S::MakeUniversal), rules::LABEL * scale, Face::Ui).w + self.px(24.0);
-            let a = self.row(&mut y, S::AllApps, Some(l(S::AllAppsNote)), NONE, all);
-            self.button(bx(a.right - all, a.top, all, a.h()), l(S::MakeUniversal), UNIVERSAL, false, Face::Ui);
+            let name = format!("{}  {}", own.style().name, if arabic { "\u{2039}" } else { "\u{203A}" });
+            let wide = self.px(96.0).max(measure(&name, rules::LABEL * scale, Face::Ui).w + self.px(24.0));
+            let a = self.row(&mut y, S::Style, Some(l(if own.follow { S::StyleShared } else { S::StyleOwn })), NONE, wide);
+            self.button(bx(a.right - wide, a.top, wide, a.h()), &name, STYLE_PAGE, false, Face::Ui);
             // quiet: one row at the very end, nothing that pops up or reminds
             let donate = measure(l(S::Donate), 12.5 * scale, Face::Ui).w + self.px(12.0 + 16.0 + 6.0 + 12.0);
             let a = self.row(&mut y, S::Support, Some(l(S::SupportNote)), NONE, donate);
@@ -603,11 +638,193 @@ impl Widget {
             self.back.say(l(S::Quit), &quit, rules::BODY * scale, anim::blend(c.on_strong, c.accent_ink, over), Align::Centre);
             self.zones.push((quit, QUIT));
         }
-        self.back.frame(&bx(0, 0, size.w, size.h), c.line, 1);
+        self.back.edge(scale);
         self.back.end();
         if !self.hwnd.is_invalid() && self.slid.iter().any(|l| !l.resting()) {
             anim::want_frames(self.hwnd);
         }
+    }
+
+    /// The styles, each drawn small in its own way, then the colour, light or dark, and all apps at once.
+    fn style_page(&mut self, mut y: i32) {
+        let scale = self.scale;
+        let arabic = settings().arabic;
+        let start = if arabic { Align::Right } else { Align::Left };
+        let own = crate::style::own().clone();
+        let (edge, gap) = (self.px(rules::EDGE), self.px(8.0));
+        let wide = self.px(WIDTH);
+        // back, and what this page is
+        let top = bx(0, y, wide, self.px(ROW));
+        self.back.film(&top, self.px(3.0));
+        let side = self.px(28.0);
+        self.button(bx(edge, y + (top.h() - side) / 2, side, side), if arabic { "\u{203A}" } else { "\u{2039}" }, STYLE_BACK, false, Face::Ui);
+        self.back.say(l(S::Style), &self.flip(rect(edge + side + self.px(10.0), y, wide - edge, y + top.h())), rules::TITLE * scale, colours().ink, start);
+        y += top.h() + self.px(4.0);
+
+        let (card, high) = ((wide - 2 * edge - gap) / 2, self.px(46.0));
+        for i in 0..crate::kit::STYLES.len() as i32 {
+            let r = bx(edge + i % 2 * (card + gap), y + i / 2 * (high + gap), card, high);
+            self.style_card(r, i as usize, own.style().name == crate::kit::STYLES[i as usize].name);
+        }
+        y += 4 * (high + gap) + self.px(4.0);
+
+        // the wheel, and beside it what goes with it
+        let c = colours();
+        let disc = self.px(DISC);
+        self.back.film(&bx(0, y - self.px(4.0), wide, disc + self.px(8.0)), self.px(3.0));
+        let (turn, out, light) = crate::colour::place(crate::style::look().accent);
+        let step = (light * 40.0).round() as i32;
+        if self.disc.as_ref().is_none_or(|d| (d.0, d.1) != (disc, step)) {
+            self.disc = Some((disc, step, wheel_picture(disc, step as f32 / 40.0)));
+        }
+        let at = self.flip(bx(edge, y, disc, disc));
+        if let Some((_, _, picture)) = &self.disc {
+            self.back.draw_sheet(picture, &at);
+        }
+        let (sin, cos) = (turn * std::f32::consts::TAU).sin_cos();
+        let reach = disc as f32 / 2.0 - self.px(9.0) as f32;
+        let (kx, ky) = ((at.left + disc / 2) as f32 + cos * out * reach, (at.top + disc / 2) as f32 + sin * out * reach);
+        self.knob(kx as i32, ky as i32, 0xFF000000 | crate::style::look().accent);
+        self.ring(bx(edge, y, disc, disc), WHEEL);
+        self.zones.push((at, WHEEL));
+
+        let left = edge + disc + self.px(16.0);
+        let room = wide - edge - left;
+        self.back.say(l(S::TheColour), &self.flip(bx(left, y, room, self.px(20.0))), rules::BODY * scale, c.ink, start);
+        self.back.write(l(S::ColourNote), &self.flip(bx(left, y + self.px(20.0), room, self.px(36.0))), rules::LABEL * scale, c.muted, start, Face::Ui, true);
+        // from dark to light, in the colour itself
+        let bar = bx(left, y + self.px(66.0), room, self.px(12.0));
+        let steps = 24;
+        for i in 0..steps {
+            let piece = rect(bar.left + bar.w() * i / steps, bar.top, bar.left + bar.w() * (i + 1) / steps, bar.bottom);
+            self.back.fill(&self.flip(piece), 0xFF000000 | crate::colour::wheel(turn, out, (i as f32 + 0.5) / steps as f32));
+        }
+        let grip = self.flip(bx(bar.left + (bar.w() as f32 * light) as i32, bar.top, 1, bar.h()));
+        self.knob(grip.left, (bar.top + bar.bottom) / 2, 0xFF000000 | crate::style::look().accent);
+        self.ring(bar, LIGHTNESS);
+        self.zones.push((self.flip(bar.grow(self.px(8.0))), LIGHTNESS));
+        let word = l(S::OwnColour);
+        let button = (measure(word, rules::LABEL * scale, Face::Ui).w + self.px(24.0)).min(room);
+        self.button(bx(left, y + disc - self.px(28.0), button, self.px(28.0)), word, OWN_COLOUR, own.colour.is_none(), Face::Ui);
+        y += disc + self.px(8.0);
+
+        // light or dark
+        let words = [S::AsWindows, S::Light, S::Dark].map(l);
+        let widths = words.map(|w| measure(w, rules::LABEL * scale, Face::Ui).w + self.px(20.0));
+        let total = widths.iter().sum::<i32>() - 2;
+        let a = self.row(&mut y, S::Shade, None, NONE, total);
+        let mut x = a.right - total;
+        self.track(bx(x, a.top, total, a.h()));
+        for (i, word) in words.into_iter().enumerate() {
+            self.button(bx(x, a.top, widths[i], a.h()), word, SHADE_FIRST + i as i32, own.dark == [None, Some(false), Some(true)][i], Face::Ui);
+            x += widths[i] - 1;
+        }
+        self.tracked = false;
+        let all = measure(l(S::MakeUniversal), rules::LABEL * scale, Face::Ui).w + self.px(24.0);
+        let a = self.row(&mut y, S::AllApps, Some(l(S::AllAppsNote)), NONE, all);
+        self.button(bx(a.right - all, a.top, all, a.h()), l(S::MakeUniversal), UNIVERSAL, false, Face::Ui);
+    }
+
+    /// The round grip on the wheel and on the bar beside it.
+    fn knob(&self, x: i32, y: i32, colour: Argb) {
+        for (reach, colour) in [(9.0, 0xFF1A1A1A), (8.0, 0xFFFFFFFF), (6.0, colour)] {
+            let r = self.px(reach);
+            self.back.block_round(&bx(x - r, y - r, 2 * r, 2 * r), colour, r as f32);
+        }
+    }
+
+    /// One style, small: its ground, corners, line, letters and colour.
+    fn style_card(&mut self, r: Rect, which: usize, chosen: bool) {
+        use crate::kit::Shape;
+        let style = &crate::kit::STYLES[which];
+        let id = STYLE_FIRST + which as i32;
+        let t = crate::style::look_of(style.name);
+        let at = self.flip(r);
+        let round = style.corners[0].min(15.0) * self.scale;
+        let solid = |c: crate::kit::Tint, on: u32| 0xFF000000 | c.over(on);
+        let ground = 0xFF000000 | t.under();
+        let line = if t.panel_line.a > 0.0 { solid(t.panel_line, t.under()) } else { ground };
+        let lit = self.lit(id);
+        if style.shape == Shape::Kashkool {
+            self.back.fill(&at.shift(self.px(3.0), self.px(3.0)), line); // its hard shadow
+        }
+        if chosen || self.focus == id {
+            let around = at.grow(self.px(3.0));
+            self.back.block_round(&around, colours().accent_edge, if round > 0.0 { round + self.px(3.0) as f32 } else { 0.0 });
+        }
+        let thick = (style.edge * self.scale).round().max(1.0);
+        self.back.block_round(&at, line, round);
+        self.back.block_round(&at.grow(-(thick as i32)), anim::blend(ground, solid(t.hover, t.under()), lit), (round - thick).max(0.0));
+        match style.shape {
+            Shape::Aero => {
+                let frame = at.grow(-1);
+                self.back.block_round(&frame, 0xFF000000 | t.sheet, round);
+                self.back.fill(&rect(frame.left + 2, frame.top + 1, frame.right - 2, frame.top + frame.h() / 2), 0x50FFFFFF);
+            }
+            Shape::Mac => {
+                for (i, light) in [0xFFFF5F57, 0xFFFEBC2E, 0xFF28C840].into_iter().enumerate() {
+                    let d = self.px(6.0);
+                    self.back.block_round(&self.flip(bx(r.left + self.px(8.0) + i as i32 * self.px(9.0), r.top + self.px(7.0), d, d)), light, d as f32 / 2.0);
+                }
+            }
+            Shape::Liquid | Shape::Clear => {
+                // the light along the upper edge
+                self.back.fill(&rect(at.left + round as i32, at.top + 1, at.right - round as i32, at.top + 2), 0x90FFFFFF);
+            }
+            _ => {}
+        }
+        // a mark in the colour the style wears
+        let dot = self.px(12.0);
+        let mark = self.flip(bx(r.right - self.px(12.0) - dot, r.top + (r.h() - dot) / 2, dot, dot));
+        let small = style.corners[1].min(6.0) * self.scale;
+        self.back.block_round(&mark, 0xFF000000 | t.accent_edge, small);
+        self.back.block_round(&mark.grow(-1), 0xFF000000 | t.accent, (small - 1.0).max(0.0));
+        let ink = if style.shape == Shape::Aero { solid(t.text, t.sheet) } else { solid(t.text, t.under()) };
+        let name = if style.capitals { style.name.to_uppercase() } else { style.name.to_string() };
+        let words = self.flip(rect(r.left + self.px(12.0), r.top + if style.shape == Shape::Mac { self.px(8.0) } else { 0 }, r.right - self.px(28.0), r.bottom));
+        self.back.write(&name, &words, if style.mono { 11.5 } else { 13.0 } * self.scale, ink, if settings().arabic { Align::Right } else { Align::Left }, if style.mono { Face::Mono } else { Face::Ui }, false);
+        self.zones.push((at, id));
+    }
+
+    /// The colour under the pointer, on the wheel or on the bar beside it, taken while it is pulled.
+    fn pick(&mut self, p: Point) {
+        let Some((zone, _)) = self.zones.iter().find(|z| z.1 == self.pressed).copied() else { return };
+        let (turn, out, light) = crate::colour::place(crate::style::look().accent);
+        let next = if self.pressed == WHEEL {
+            let reach = zone.w() as f32 / 2.0;
+            let (x, y) = ((p.x - zone.left) as f32 - reach, (p.y - zone.top) as f32 - reach);
+            // a colour from the middle of the bar, if the last one was nearly black or white
+            crate::colour::wheel(y.atan2(x) / std::f32::consts::TAU, x.hypot(y) / (reach - self.px(9.0) as f32), light.clamp(0.15, 0.95))
+        } else {
+            let bar = zone.grow(-self.px(8.0));
+            let along = (p.x - bar.left) as f32 / bar.w().max(1) as f32;
+            crate::colour::wheel(turn, out, if settings().arabic { 1.0 - along } else { along })
+        };
+        self.wear(next);
+    }
+
+    fn wear(&mut self, colour: u32) {
+        let own = crate::style::own().clone();
+        if own.colour != Some(colour) {
+            crate::style::choose(&own.look, Some(colour), own.dark);
+            self.refresh();
+        }
+    }
+
+    /// The same from the keyboard: around and outwards on the wheel, along on the bar.
+    fn nudge(&mut self, vk: VIRTUAL_KEY) {
+        let (turn, out, light) = crate::colour::place(crate::style::look().accent);
+        let along = if vk == VK_RIGHT || vk == VK_UP { 1.0 } else { -1.0 };
+        let colour = if self.focus == LIGHTNESS {
+            crate::colour::wheel(turn, out, light + along * 0.05)
+        } else if vk == VK_UP || vk == VK_DOWN {
+            crate::colour::wheel(turn, (out + along * 0.08).clamp(0.0, 1.0), light)
+        } else {
+            crate::colour::wheel(turn + along / 36.0, out.max(0.3), light)
+        };
+        self.wear(colour);
+        settings().save();
+        app::look_changed();
     }
 
     // ---------------------------------------------------------------- behaviour
@@ -685,7 +902,9 @@ impl Widget {
     }
 
     fn slide(&self) -> (i32, i32) {
-        (0, if self.home.bottom { self.px(16.0) } else { -self.px(16.0) })
+        // from the edge it is at, as far as the style has it
+        let far = self.px(crate::style::shape().motion.slide.max(6.0));
+        (0, if self.home.bottom { far } else { -far })
     }
 
     pub fn show(&mut self) {
@@ -693,7 +912,7 @@ impl Widget {
         round_window(self.hwnd, true);
         self.glass = None; // looked at afresh every time it comes
         self.place();
-        self.motion.arrive(self.hwnd, self.motion.home, self.slide());
+        self.motion.arrive_in(self.hwnd, self.motion.home, self.slide(), crate::style::shape().motion.open as f64 / 1000.0);
         cloak(self.hwnd);
         unsafe {
             _ = ShowWindow(self.hwnd, if self.beside { SW_SHOWNOACTIVATE } else { SW_SHOW });
@@ -758,11 +977,12 @@ impl Widget {
             DESKTOP_LINK => set_shortcut(Place::Desktop, !has_shortcut(Place::Desktop)),
             THEME => {
                 let own = crate::style::own().clone();
-                crate::style::choose(&own.look, own.tone, Some(!s.dark));
+                crate::style::choose(&own.look, own.colour, Some(!s.dark));
             }
             LANGUAGE => s.arabic = !s.arabic,
             GEAR => {
                 self.open = !self.open;
+                self.styles = false;
                 self.unfold.set(if self.open { 1.0 } else { 0.0 });
                 if !anim::sliding() {
                     self.unfold.jump(self.unfold.goal);
@@ -817,17 +1037,22 @@ impl Widget {
                 return app::run(if app::update_is_ready() { Command::Restart } else { Command::CheckUpdate }, 0);
             }
             START_UP => set_starts_with_windows(!starts_with_windows()),
-            STYLE_BEFORE | STYLE_NEXT => {
-                let own = crate::style::own().clone();
-                let count = crate::kit::STYLES.len();
-                let now = crate::kit::find(&own.look).map_or(0, |f| f.0);
-                let next = if id == STYLE_NEXT { (now + 1) % count } else { (now + count - 1) % count };
-                // light or dark is the style's own again: some are always one of them
-                crate::style::choose(crate::kit::STYLES[next].name, own.tone, None);
+            STYLE_PAGE | STYLE_BACK => {
+                self.styles = id == STYLE_PAGE;
+                self.focus = NONE;
+                return self.refresh();
             }
-            TONE_FIRST..=60 => {
+            STYLE_FIRST..WHEEL => {
                 let own = crate::style::own().clone();
-                crate::style::choose(&own.look, crate::kit::TONES[(id - TONE_FIRST) as usize], own.dark);
+                crate::style::choose(crate::kit::STYLES[(id - STYLE_FIRST) as usize].name, own.colour, own.dark);
+            }
+            OWN_COLOUR => {
+                let own = crate::style::own().clone();
+                crate::style::choose(&own.look, None, own.dark);
+            }
+            SHADE_FIRST..=63 => {
+                let own = crate::style::own().clone();
+                crate::style::choose(&own.look, own.colour, [None, Some(false), Some(true)][(id - SHADE_FIRST) as usize]);
             }
             UNIVERSAL => {
                 crate::style::universal();
@@ -848,7 +1073,7 @@ impl Widget {
             _ => return,
         }
         settings().save();
-        if id == THEME || id == STYLE_BEFORE || id == STYLE_NEXT || (TONE_FIRST..=60).contains(&id) {
+        if id == THEME || (STYLE_FIRST..IDS as i32).contains(&id) {
             self.take_glass(); // another tint, or none
             round_window(self.hwnd, true);
             app::look_changed();
@@ -965,6 +1190,10 @@ impl Window for Widget {
                     let mut track = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
                     _ = TrackMouseEvent(&mut track);
                 }
+                if self.pressed == WHEEL || self.pressed == LIGHTNESS {
+                    self.pick(p);
+                    return LRESULT(0);
+                }
                 let id = self.zone_at(p);
                 if id != self.hot {
                     self.point_at(id);
@@ -988,6 +1217,9 @@ impl Window for Widget {
                     return LRESULT(0);
                 }
                 unsafe { SetCapture(hwnd) };
+                if self.pressed == WHEEL || self.pressed == LIGHTNESS {
+                    self.pick(p);
+                }
                 self.refresh();
                 return LRESULT(0);
             }
@@ -995,6 +1227,10 @@ impl Window for Widget {
                 unsafe { _ = ReleaseCapture() };
                 let id = self.pressed;
                 self.pressed = NONE;
+                if id == WHEEL || id == LIGHTNESS {
+                    settings().save();
+                    app::look_changed();
+                }
                 self.refresh();
                 if id != NONE && self.zone_at(p) == id {
                     self.choose(id);
@@ -1081,6 +1317,10 @@ impl Window for Widget {
                     }
                     if vk.0 == '8' as u16 {
                         self.choose(RECENT);
+                        return LRESULT(0);
+                    }
+                    if (self.focus == WHEEL || self.focus == LIGHTNESS) && [VK_RIGHT, VK_LEFT, VK_DOWN, VK_UP].contains(&vk) {
+                        self.nudge(vk);
                         return LRESULT(0);
                     }
                     if [VK_TAB, VK_RIGHT, VK_LEFT, VK_DOWN, VK_UP].contains(&vk) {

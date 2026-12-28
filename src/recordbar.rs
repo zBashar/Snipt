@@ -166,7 +166,9 @@ impl RecordBar {
         let flip = |r: Rect| if arabic { rect(size.w - r.right, r.top, size.w - r.left, r.bottom) } else { r };
         self.back.begin(None);
         let back = &self.back;
-        back.fill(&bx(0, 0, size.w, size.h), c.ink);
+        // the house style has strong lines between its pieces, the others a quiet one
+        let (panel, paper) = (if c.panel >> 24 == 0 { c.ground } else { c.panel }, opposite(c.ink));
+        back.fill(&bx(0, 0, size.w, size.h), if crate::style::shape().shape == crate::kit::Shape::Kashkool { c.ink } else { anim::blend(c.ground, c.ink, 0.25) });
         let mut x = 0;
         // cells share one-pixel lines
         let mut cell = |x: &mut i32, width: i32, id: i32, fill: Argb| {
@@ -188,8 +190,8 @@ impl RecordBar {
         let label = l(if stage == Stage::Ready { S::Record } else { S::Stop });
         let word = measure(label, rules::BODY * scale, Face::Ui).w;
         let go_id = if stage == Stage::Ready || stage == Stage::Recording { GO } else { NONE };
-        cell(&mut x, word + px(50.0), go_id, if stage == Stage::Saving { c.panel } else { anim::blend(c.accent, c.ink, lit(GO)) });
-        let ink = if stage == Stage::Saving { c.muted } else { anim::blend(c.accent_ink, c.bg, lit(GO)) };
+        cell(&mut x, word + px(50.0), go_id, if stage == Stage::Saving { panel } else { anim::blend(c.accent, c.ink, lit(GO)) });
+        let ink = if stage == Stage::Saving { c.muted } else { anim::blend(c.accent_ink, paper, lit(GO)) };
         back.draw(if stage == Stage::Ready { Icon::RecordDot } else { Icon::StopSquare }, &flip(bx(px(rules::EDGE), 0, px(16.0), size.h)), 16.0 * scale, ink);
         back.say(label, &flip(bx(px(37.0), 0, word + 2, size.h)), rules::BODY * scale, ink, Align::Left);
 
@@ -199,8 +201,8 @@ impl RecordBar {
                 let name = l(if i == 1 { S::Microphone } else { S::PcSound });
                 let (start, text) = (x, measure(name, rules::LABEL * scale, Face::Ui).w);
                 let id = PC_SOUND + i as i32;
-                cell(&mut x, text + px(46.0), id, if on[i] { c.ink } else { anim::blend(c.panel, c.raise, lit(id)) });
-                let colour = if on[i] { c.bg } else { c.muted };
+                cell(&mut x, text + px(46.0), id, if on[i] { c.ink } else { anim::blend(panel, c.raise, lit(id)) });
+                let colour = if on[i] { paper } else { c.muted };
                 back.draw(sound_icon(i, on[i]), &flip(bx(start + px(12.0), 0, px(16.0), size.h)), 16.0 * scale, colour);
                 back.say(name, &flip(bx(start + px(34.0), 0, text + 2, size.h)), rules::LABEL * scale, colour, Align::Left);
                 if i == 1 {
@@ -211,19 +213,19 @@ impl RecordBar {
                 let chosen = self.lines == *each;
                 let id = LINES_1080 + i as i32;
                 // ink, so only Record is orange
-                let r = cell(&mut x, measure(&name_of(*each), rules::LABEL * scale, Face::Ui).w + px(22.0), id, if chosen { c.ink } else { anim::blend(c.panel, c.raise, lit(id)) });
-                back.say(&name_of(*each), &r, rules::LABEL * scale, if chosen { c.bg } else { c.ink }, Align::Centre);
+                let r = cell(&mut x, measure(&name_of(*each), rules::LABEL * scale, Face::Ui).w + px(22.0), id, if chosen { c.ink } else { anim::blend(panel, c.raise, lit(id)) });
+                back.say(&name_of(*each), &r, rules::LABEL * scale, if chosen { paper } else { c.ink }, Align::Centre);
             }
             if self.roomy {
                 let rest = size.w - x - px(HEIGHT) + 1;
-                let r = cell(&mut x, rest, NONE, c.panel);
+                let r = cell(&mut x, rest, NONE, panel);
                 back.say(&self.note(), &r, rules::LABEL * scale, c.muted, Align::Centre);
             }
             let rest = size.w - x;
-            let close = cell(&mut x, rest, CLOSE, anim::blend(c.panel, c.raise, lit(CLOSE)));
+            let close = cell(&mut x, rest, CLOSE, anim::blend(panel, c.raise, lit(CLOSE)));
             back.draw(Icon::Close, &close, 16.0 * scale, c.ink);
         } else {
-            let time = cell(&mut x, px(84.0) + 1, NONE, c.panel);
+            let time = cell(&mut x, px(84.0) + 1, NONE, panel);
             let s = self.seconds;
             let text = if s < 3600 { format!("{}:{:02}", s / 60, s % 60) } else { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) };
             if stage == Stage::Saving {
@@ -237,10 +239,10 @@ impl RecordBar {
                 }
                 let id = PC_SOUND + i as i32;
                 let start = x;
-                let fill = if stage == Stage::Saving { c.panel } else if on[i] { c.ink } else { anim::blend(c.panel, c.raise, lit(id)) };
+                let fill = if stage == Stage::Saving { panel } else if on[i] { c.ink } else { anim::blend(panel, c.raise, lit(id)) };
                 let width = if i == 1 { size.w - x } else { px(HEIGHT) };
                 let r = cell(&mut x, width, if stage == Stage::Recording { id } else { NONE }, fill);
-                back.draw(sound_icon(i, on[i]), &r, 16.0 * scale, if stage != Stage::Saving && on[i] { c.bg } else { c.muted });
+                back.draw(sound_icon(i, on[i]), &r, 16.0 * scale, if stage != Stage::Saving && on[i] { paper } else { c.muted });
                 if i == 1 {
                     divide(start);
                 }

@@ -169,9 +169,16 @@ pub enum S {
     Support,
     SupportNote,
     Donate,
+    TheColour,
+    ColourNote,
+    OwnColour,
+    Shade,
+    AsWindows,
+    Light,
+    Dark,
 }
 
-const WORDS: [[&str; 2]; 165] = [
+const WORDS: [[&str; 2]; 172] = [
     ["Area", "منطقة"],
     ["Full screen", "الشاشة كاملة"],
     ["Whole page", "الصفحة كاملة"],
@@ -337,6 +344,13 @@ const WORDS: [[&str; 2]; 165] = [
     ["Support Snipt", "ادعم Snipt"],
     ["It is free", "البرنامج مجاني"],
     ["Buy me a cup of tea", "اشترِ لي كوب شاي"],
+    ["Colour", "اللون"],
+    ["Pick any: the words on it stay easy to read.", "اختر أي لون، وتبقى الكلمات عليه واضحة."],
+    ["The style's own", "لون النمط"],
+    ["Light or dark", "فاتح أو داكن"],
+    ["As Windows", "مثل Windows"],
+    ["Light", "فاتح"],
+    ["Dark", "داكن"],
 ];
 
 pub fn l(id: S) -> &'static str {

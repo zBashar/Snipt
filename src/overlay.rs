@@ -2253,28 +2253,36 @@ impl Overlay {
             }
         }
         let liquid = crate::glass::liquid();
+        let round = crate::style::shape().corners[1].min(crate::kit::CARD) * self.scale + 1.0;
+        let square = !crate::style::loose();
         if crate::glass::on() {
             // each group of buttons is a pane of glass over the picture
             let dark = settings().dark;
             if self.frosts.len() != self.groups.len() || self.frosts.iter().zip(&self.groups).any(|(f, g)| f.0 != *g || f.1 != dark) {
                 self.frosts = if liquid {
-                    let round = crate::kit::CARD * self.scale + 1.0;
                     crate::glass::sheets(&self.shot, &self.groups, round, self.scale).into_iter().zip(&self.groups).map(|(sheet, g)| (*g, dark, sheet)).collect()
                 } else {
-                    self.groups.iter().map(|g| (*g, dark, crop(&self.shot, *g).filter(|cut| cut.w == g.w() && cut.h == g.h()).map(|cut| crate::glass::frost(&cut)))).collect()
+                    self.groups.iter().map(|g| (*g, dark, crop(&self.shot, *g).filter(|cut| cut.w == g.w() && cut.h == g.h()).map(|cut| crate::glass::frost(&cut, self.scale)))).collect()
                 };
             }
             for (g, _, glass) in &self.frosts {
                 match glass {
                     Some(glass) if liquid => self.back.draw_sheet(glass, g),
-                    Some(glass) => self.back.draw_image(glass, g),
-                    None => self.back.fill(g, plate()),
+                    Some(glass) => self.back.draw_image_round(glass, g, round),
+                    None => self.back.block_round(g, plate(), round),
                 }
-                self.back.frame(g, c.line, 1);
+                if c.film >> 24 > 0 {
+                    self.back.block_round(g, c.film, round);
+                }
             }
         } else {
             for g in &self.groups {
-                self.back.fill(g, c.ink);
+                if square {
+                    self.back.fill(g, c.ink);
+                } else {
+                    self.back.block_round(g, c.muted, round); // a thin edge
+                    self.back.block_round(&g.grow(-1), plate(), round - 1.0);
+                }
             }
         }
         for i in 0..self.items.len() {
@@ -2289,7 +2297,7 @@ impl Overlay {
             let inner = item.r.grow(-1 - give);
             let lit = self.glow.get(i).map_or(if over { 1.0 } else { 0.0 }, |g| g.now);
             // a group of buttons is one piece of liquid glass, and they lie on it bare until they are lit
-            let bare = if liquid { c.clear } else { c.panel };
+            let bare = if !square { c.clear } else if c.panel >> 24 == 0 { c.ground } else { c.panel };
             let raised = anim::blend(bare, c.raise, lit);
             let tool_on = item.id < ACT_UNDO && self.tool as i32 == item.id && !self.framing;
             let on = tool_on || (item.id == ACT_BACKDROP && self.framing) || (item.id == ACT_HIDE && self.looking) || (item.id == ACT_SHADOW && self.look.shadow) || (item.id == ACT_ROUNDED && self.look.round);

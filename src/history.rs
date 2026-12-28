@@ -179,7 +179,7 @@ impl History {
         let at = self.flip(r);
         let over = self.hot == id;
         let down = over && self.pressed == id;
-        let at = if down && crate::glass::liquid() { at.grow(-1) } else { at };
+        let at = if down && crate::style::shape().motion.press < 1.0 { at.grow(-1) } else { at };
         self.back.cell(&at, if down { c.accent } else if over { c.raise } else { c.panel });
         let ink = if down { c.accent_ink } else { c.ink };
         match icon {
@@ -187,7 +187,7 @@ impl History {
             None => self.back.say(words, &at, rules::LABEL * self.scale, ink, Align::Centre),
         }
         if self.focus == id {
-            self.back.frame(&at.grow(self.px(2.0)), c.accent, 1.max(self.px(2.0)));
+            self.back.frame(&at.grow(self.px(2.0)), c.accent_edge, 1.max(self.px(2.0)));
         }
         self.zones.push((at, id));
     }
@@ -205,11 +205,13 @@ impl History {
         if crate::glass::on() && self.glass.as_ref().is_none_or(|g| !g.covers(size)) {
             self.glass = crate::glass::behind(if self.hwnd.is_invalid() { bx(0, 0, size.w, size.h) } else { window_rect(self.hwnd) }, scale);
         }
-        self.back.ground(self.glass.as_mut(), c.panel, scale);
+        self.back.ground(self.glass.as_mut(), c.ground, scale);
         crate::glass::outline(self.hwnd, size, scale);
-        let liquid = crate::glass::liquid();
+        let loose = crate::style::loose();
         let head = self.px(HEAD);
         let foot = rect(0, size.h - self.px(FOOT), size.w, size.h);
+
+        self.back.page(&rect(0, head, size.w, size.h), scale);
 
         // The list first: while it scrolls, a row may reach under the head and the foot, which are drawn over it
         let mut about = l(S::HistoryNote).to_string();
@@ -228,18 +230,19 @@ impl History {
             let left = column * wide;
             let cell = bx(left, y, if column == COLUMNS - 1 { size.w - left } else { wide }, high);
             let at = self.flip(cell);
-            // on liquid glass each picture lies on the sheet by itself, with room around it instead of lines
-            let picture = rect(at.left, at.top, at.right, at.top + thumb).grow(if liquid { -self.px(6.0) } else { 0 });
+            // in the round styles each picture lies on the sheet by itself, with room around it instead of lines
+            let picture = rect(at.left, at.top, at.right, at.top + thumb).grow(if loose { -self.px(6.0) } else { 0 });
             let over = self.hot >= id_of(i, 0) && self.hot < id_of(i + 1, 0);
             let lit = if over { c.raise } else { c.clear };
             // its corners go round those of the picture in it
-            if liquid { self.back.block_round(&at.grow(-self.px(2.0)), lit, (crate::kit::ROW + 4.0) * scale) } else { self.back.fill(&at, lit) }
+            if loose { self.back.block_round(&at.grow(-self.px(2.0)), lit, (crate::kit::ROW + 4.0) * scale) } else { self.back.fill(&at, lit) }
+            self.back.film(&at, self.px(2.0));
             let has_thumb = self.thumbs[i as usize].is_some();
             if let Some(image) = &self.thumbs[i as usize] {
-                if liquid { self.back.draw_image_round(image, &picture, crate::kit::ROW * scale) } else { self.back.draw_image(image, &picture) }
+                if loose { self.back.draw_image_round(image, &picture, crate::kit::ROW * scale) } else { self.back.draw_image(image, &picture) }
             } else {
                 let tile = if moving(snip) { ORANGE.fill() } else { c.soft };
-                if liquid { self.back.block_round(&picture, tile, crate::kit::ROW * scale) } else { self.back.fill(&picture, tile) }
+                if loose { self.back.block_round(&picture, tile, crate::kit::ROW * scale) } else { self.back.fill(&picture, tile) }
                 if moving(snip) {
                     self.back.draw_stroked(Icon::Video, &picture, 24.0 * scale, ORANGE.line(), 2.0);
                 }
@@ -270,12 +273,12 @@ impl History {
                 }
             }
             if self.focus == id_of(i, 0) {
-                self.back.frame(&at, c.accent, 1.max(self.px(3.0)));
+                self.back.frame(&at, c.accent_edge, 1.max(self.px(3.0)));
             }
-            if column != 0 {
-                self.back.fill(&self.flip(bx(left, y, 1, high)), c.line);
+            if column != 0 && !loose {
+                self.back.fill(&self.flip(bx(left, y, 1, high)), c.rule);
             }
-            self.back.fill(&bx(0, y + high - 1, size.w, 1), c.line);
+            self.back.fill(&bx(0, y + high - 1, size.w, 1), if loose { 0 } else { c.rule });
         }
         // Where the list is, when there is more of it than fits
         if self.rows() > rows {
@@ -288,8 +291,9 @@ impl History {
         // The head, on graph paper
         let side = self.px(30.0);
         let top = (head - side) / 2;
-        self.back.ground_in(self.glass.as_mut(), c.panel, scale, &bx(0, 0, size.w, head));
+        self.back.ground_in(self.glass.as_mut(), c.ground, scale, &bx(0, 0, size.w, head));
         self.back.paper(&bx(0, 0, size.w, head), scale);
+        self.back.film(&bx(0, 0, size.w, head), self.px(4.0));
         self.back.say(l(S::History), &self.flip(rect(self.px(rules::EDGE), 0, self.px(200.0), head)), rules::HEADING * scale, c.ink, start);
         let mut x = size.w - self.px(rules::EDGE) - side;
         self.button(bx(x, top, side, side), CLOSE, Some(Icon::Close), "");
@@ -298,7 +302,7 @@ impl History {
             x -= wide + self.px(6.0);
             self.button(bx(x, top, wide, side), CLEAR, None, l(S::Clear));
         }
-        self.back.fill(&bx(0, head - 1, size.w, 1), c.line);
+        self.back.fill(&bx(0, head - 1, size.w, 1), c.rule);
         let list = rect(0, head, size.w, foot.top);
         for (r, id) in cells {
             let seen = r.clip(&list);
@@ -313,11 +317,12 @@ impl History {
             let key = if s.replace_snipping_tool { "Win+Shift+S".to_string() } else if s.area_key != 0 { key_name(s.area_key) } else { key_name(s.widget_key) };
             self.back.say(&fill(S::HistoryEmptyNote, &key), &bx(self.px(rules::EDGE), head + self.px(60.0), size.w - self.px(2.0 * rules::EDGE), self.px(24.0)), rules::LABEL * scale, c.muted, Align::Centre);
         }
-        self.back.ground_in(self.glass.as_mut(), c.panel, scale, &foot);
+        self.back.ground_in(self.glass.as_mut(), c.ground, scale, &foot);
         self.back.fill(&foot, c.bg);
-        self.back.fill(&bx(0, foot.top - 1, size.w, 1), c.line);
+        self.back.film(&foot, self.px(4.0));
+        self.back.fill(&bx(0, foot.top - 1, size.w, 1), c.rule);
         self.back.say(&about, &rect(self.px(rules::EDGE), foot.top, size.w - self.px(rules::EDGE), foot.bottom), rules::LABEL * scale, c.ink, start);
-        self.back.frame(&bx(0, 0, size.w, size.h), c.line, 1);
+        self.back.edge(scale);
         self.back.end();
         self.fetch_thumbs();
     }

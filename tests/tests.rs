@@ -947,7 +947,7 @@ fn test_looks() {
         let before = snipt::style::own().clone();
         for style in &snipt::kit::STYLES {
             for dark in [false, true] {
-                (snipt::style::own().look, snipt::style::own().tone, settings().dark) = (style.name.to_string(), 0, dark);
+                (snipt::style::own().look, snipt::style::own().colour, settings().dark) = (style.name.to_string(), None, dark);
                 let mut menu = new_menu();
                 menu.open = true;
                 menu.take_glass();
@@ -959,16 +959,38 @@ fn test_looks() {
                     check!(zone.0.left >= 0 && zone.0.right <= menu.back.w && zone.0.bottom <= menu.back.h);
                 }
                 // the words against the ground they stand on, taken from the picture itself: a quiet spot of the help line
-                let ground = raw.at(menu.back.w - 4, menu.back.h / 2);
+                let ground = raw.at(menu.back.w - 12, menu.back.h / 2);
                 let (ink, under) = (luminance(colours().ink), luminance(ground));
                 check!((ink.max(under) + 0.05) / (ink.min(under) + 0.05) >= 4.5);
             }
+        }
+        // The page to choose a style and a colour on, in every style; in Arabic too
+        for (i, style) in snipt::kit::STYLES.iter().enumerate() {
+            (snipt::style::own().look, snipt::style::own().colour, settings().dark, settings().arabic) = (style.name.to_string(), None, i % 2 == 0, i == 1 || i == 4);
+            let mut menu = new_menu();
+            (menu.open, menu.styles) = (true, true);
+            menu.take_glass();
+            menu.render();
+            shot(&menu.back, &format!("choose-{}", style.name.to_lowercase().replace(' ', "-")));
+            for id in (snipt::widget::STYLE_BACK..=snipt::widget::SHADE_FIRST + 2).filter(|id| *id != snipt::widget::STYLE_PAGE) {
+                check!(menu.zones.iter().any(|z| z.1 == id && z.0.left >= 0 && z.0.right <= menu.back.w && z.0.bottom <= menu.back.h));
+            }
+        }
+        settings().arabic = false;
+        {
+            // A colour from the wheel is worn at once and exactly, also a pale one on white
+            (snipt::style::own().look, snipt::style::own().colour, settings().dark) = ("Windows".to_string(), Some(0xF7D7E6), false);
+            let mut menu = new_menu();
+            (menu.open, menu.styles) = (true, true);
+            menu.render();
+            shot(&menu.back, "choose-pale");
+            check!(colours().accent == 0xFFF7D7E6 && luminance(colours().accent_edge) < luminance(colours().accent));
         }
         // Liquid glass over a dark page, a white one, a crowd of tiles, and half white, half black
         for (kind, name) in [(1, "dark"), (2, "bright"), (3, "busy"), (4, "half")] {
             snipt::glass::PRETEND.store(kind, std::sync::atomic::Ordering::Relaxed);
             for dark in [true, false] {
-                (snipt::style::own().look, snipt::style::own().tone, settings().dark) = ("Liquid".to_string(), 0, dark);
+                (snipt::style::own().look, snipt::style::own().colour, settings().dark) = ("Liquid Glass".to_string(), None, dark);
                 let mut menu = new_menu();
                 menu.take_glass();
                 menu.render();
@@ -977,8 +999,8 @@ fn test_looks() {
         }
         snipt::glass::PRETEND.store(0, std::sync::atomic::Ordering::Relaxed);
         // a colour beside the style changes the accent and nothing else
-        (snipt::style::own().look, snipt::style::own().tone, settings().dark) = ("Island".to_string(), snipt::kit::TONES[1], true);
-        check!(colours().accent == 0xFF000000 | snipt::kit::PALETTES[snipt::kit::TONES[1]].1[5]);
+        (snipt::style::own().look, snipt::style::own().colour, settings().dark) = ("Windows".to_string(), Some(0x123456), true);
+        check!(colours().accent == 0xFF123456 && colours().accent_text != 0xFF123456);
         *snipt::style::own() = before;
         settings().dark = false;
     }
@@ -990,7 +1012,7 @@ fn test_looks() {
         }
         for dark in [false, true] {
             settings().dark = dark;
-            let glass = snipt::glass::frost(&busy);
+            let glass = snipt::glass::frost(&busy, 1.0);
             check!(glass.w == busy.w && glass.h == busy.h);
             let light = |p: Argb| ((p >> 16 & 255) * 77 + (p >> 8 & 255) * 150 + (p & 255) * 29) >> 8;
             let (a, b) = (light(glass.at(150, 100)), light(glass.at(153, 100)));
@@ -1045,7 +1067,7 @@ fn test_looks() {
     let picture = crop(&rig.desktop, bx(140, 90, 860, 520)).map(ImageRef::new);
     let before = (snipt::style::own().look.clone(), settings().dark);
     for dark in [true, false] {
-        (snipt::style::own().look, settings().dark) = ("Liquid".to_string(), dark);
+        (snipt::style::own().look, settings().dark) = ("Liquid Glass".to_string(), dark);
         show_note(if dark { "liquid-dark-note" } else { "liquid-light-note" }, ToastKind::Done, l(S::Copied), "860 \u{00D7} 520", picture.clone(), "", 0);
     }
     (snipt::style::own().look, settings().dark) = before;
@@ -1461,7 +1483,7 @@ fn test_overlay() {
         // the same in liquid glass: each group of buttons is one sheet
         let before = (snipt::style::own().look.clone(), settings().dark);
         for dark in [true, false] {
-            (snipt::style::own().look, settings().dark) = ("Liquid".to_string(), dark);
+            (snipt::style::own().look, settings().dark) = ("Liquid Glass".to_string(), dark);
             rig.overlay.look_changed();
             rig.picture(if dark { "liquid-dark-toolbar" } else { "liquid-light-toolbar" });
         }

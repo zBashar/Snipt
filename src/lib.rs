@@ -14,6 +14,7 @@ pub mod glass;
 pub mod hdr;
 pub mod history;
 pub mod icons;
+pub mod colour;
 pub mod kit;
 pub mod lens;
 pub mod late;

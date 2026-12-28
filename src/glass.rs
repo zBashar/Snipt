@@ -52,7 +52,7 @@ pub enum Ground {
 
 impl Ground {
     pub fn new(seen: &Image, scale: f32) -> Ground {
-        if liquid() { Ground::Liquid(Box::new((Behind::new(seen.px.clone(), seen.w.max(0) as usize, seen.h.max(0) as usize, scale), None))) } else { Ground::Frost(frost(seen)) }
+        if liquid() { Ground::Liquid(Box::new((Behind::new(seen.px.clone(), seen.w.max(0) as usize, seen.h.max(0) as usize, scale), None))) } else { Ground::Frost(frost(seen, scale)) }
     }
 
     /// Lays the glass under a window of `size` that begins at `from` in the picture.
@@ -109,7 +109,20 @@ pub fn sheets(shot: &Image, groups: &[Rect], round: f32, scale: f32) -> Vec<Opti
         .collect()
 }
 
-/// Gives the window the outline of the sheet, or takes it away again in the other styles.
+/// The corners the windows were cut with last, so that another style cuts them anew.
+fn same_corners(hwnd: HWND) -> bool {
+    static LAST: Ui<Vec<(isize, u32)>> = Ui::new(Vec::new());
+    let now = round(1.0).to_bits();
+    let had = LAST.get().iter().position(|l| l.0 == hwnd.0 as isize);
+    let was = had.map_or(0, |i| LAST.get().remove(i).1);
+    LAST.get().push((hwnd.0 as isize, now));
+    if LAST.get().len() > 16 {
+        LAST.get().remove(0);
+    }
+    was == now
+}
+
+/// Gives the window the outline of the style, or takes it away again. Windows rounds small corners itself.
 pub fn outline(hwnd: HWND, size: Size, scale: f32) {
     if hwnd.is_invalid() {
         return;
@@ -117,17 +130,23 @@ pub fn outline(hwnd: HWND, size: Size, scale: f32) {
     unsafe {
         let mut had = RECT::default();
         let cut_out = GetWindowRgnBox(hwnd, &mut had).0 != 0;
-        if !liquid() {
+        if crate::style::look().panel_radius <= 8.0 {
             if cut_out {
                 SetWindowRgn(hwnd, None, true);
             }
             return;
         }
-        if cut_out && (had.right, had.bottom) == (size.w, size.h) {
+        if cut_out && (had.right, had.bottom) == (size.w, size.h) && same_corners(hwnd) {
             return;
         }
         let all = CreateRectRgn(0, 0, 0, 0);
-        let cut = crate::lens::cut(size.w.max(0) as usize, size.h.max(0) as usize, round(scale));
+        let r = round(scale);
+        let cut: Vec<usize> = if liquid() {
+            crate::lens::cut(size.w.max(0) as usize, size.h.max(0) as usize, r)
+        } else {
+            let from_edge = |y: i32| (y.min(size.h - 1 - y) as f32 + 0.5).min(r);
+            (0..size.h.max(0)).map(|y| (r - (r * r - (r - from_edge(y)).powi(2)).max(0.0).sqrt()).round() as usize).collect()
+        };
         let mut y = 0;
         while y < cut.len() {
             // rows that are cut in as far as each other are one piece
@@ -250,7 +269,11 @@ fn turned(from: &[[u16; 3]], w: usize, h: usize) -> Vec<[u16; 3]> {
 }
 
 /// Blurs a picture until only soft patches of colour are left, and lays the theme's tint over it.
-pub fn frost(seen: &Image) -> Image {
+pub fn frost(seen: &Image, scale: f32) -> Image {
+    let look = crate::style::look();
+    if look.back == 5 {
+        return seen.clone(); // Clear: what is behind, as sharp as it is; the film lies under each row
+    }
     let (w, h) = (seen.w.max(1) as usize, seen.h.max(1) as usize);
     let (sw, sh) = (w.div_ceil(SHRINK as usize).max(1), h.div_ceil(SHRINK as usize).max(1));
     // smaller: each small pixel is the average of a square of the picture
@@ -273,7 +296,7 @@ pub fn frost(seen: &Image) -> Image {
         }
     }
     // three passes each way come close to the soft blur of a lens; about 48 pixels of the screen in all
-    let reach = 4;
+    let reach = (crate::kit::blur(look.back).max(0) as usize).div_ceil(7);
     let mut other = vec![[0u16; 3]; sw * sh];
     for _ in 0..3 {
         blur_rows(&small, &mut other, sw, sh, reach.min(sw));
@@ -287,7 +310,6 @@ pub fn frost(seen: &Image) -> Image {
     }
     let small = turned(&side, sh, sw);
     // the pane of the style: its colour, thin where the words read anyway and thicker where they would not
-    let look = crate::style::look();
     let pane = [look.pane.rgb >> 16 & 255, look.pane.rgb >> 8 & 255, look.pane.rgb & 255];
     // the same question for every shade of grey behind, asked once
     let mut veils = [0u32; 17];
@@ -313,6 +335,8 @@ pub fn frost(seen: &Image) -> Image {
     // and back to full size, smoothly
     let mut image = Image::new(w as i32, h as i32);
     let step = SHRINK as usize;
+    let much = crate::style::shape().grain;
+    let speck = scale.round().max(1.0) as u32;
     for y in 0..h {
         // the middle of a small pixel stands for the middle of its square
         let fy = ((y * 256 + 128) / step).saturating_sub(128);
@@ -325,11 +349,12 @@ pub fn frost(seen: &Image) -> Image {
             let x1 = (x0 + 1).min(sw - 1);
             let (a, b, c, d) = (tinted[y0 * sw + x0], tinted[y0 * sw + x1], tinted[y1 * sw + x0], tinted[y1 * sw + x1]);
             let mut p = 0xFF000000u32;
+            let grain = if much > 0.0 { crate::kit::grain(x as u32 / speck, y as u32 / speck, much) } else { 0 };
             for ch in 0..3 {
                 let top = a[ch] * (256 - tx) + b[ch] * tx;
                 let bottom = c[ch] * (256 - tx) + d[ch] * tx;
                 let v = (top * (256 - ty) + bottom * ty) >> 16;
-                p |= v.min(255) << (16 - 8 * ch as u32);
+                p |= ((v as i32 + grain).clamp(0, 255) as u32) << (16 - 8 * ch as u32);
             }
             *o = p;
         }

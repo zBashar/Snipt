@@ -163,12 +163,13 @@ impl Toast {
         let note = &self.note;
         self.back.begin(None);
         let back = &mut self.back;
-        back.ground(self.glass.as_mut(), c.panel, scale);
+        back.ground(self.glass.as_mut(), c.ground, scale);
         crate::glass::outline(self.hwnd, size, scale);
-        let liquid = crate::glass::liquid();
+        let loose = crate::style::loose();
+        back.film(&bx(0, 0, size.w, size.h), px(4.0));
         let tile = flip(bx(px(12.0), px(12.0), px(44.0), px(44.0)));
         let wait = note.kind == ToastKind::Wait;
-        if !liquid {
+        if !loose {
             back.fill(&tile, c.ink);
         }
         if let Some(image) = &note.image {
@@ -179,12 +180,12 @@ impl Toast {
             if let Some(square) = crop(image, middle) {
                 let small = shrink_to(&square, side, side);
                 // concentric with the sheet it lies on
-                if liquid { back.draw_image_round(&small, &tile, crate::lens::inner(crate::glass::round(scale), px(12.0) as f32)) } else { back.draw_image(&small, &tile.grow(-1)) }
+                if loose { back.draw_image_round(&small, &tile, crate::lens::inner(crate::glass::round(scale), px(12.0) as f32).max(crate::kit::CHIP * scale)) } else { back.draw_image(&small, &tile.grow(-1)) }
             }
         } else {
             let (bad, video, link) = (note.kind == ToastKind::Problem, !note.file.is_empty(), !note.link.is_empty());
             let swatch = self.swatch;
-            back.wash(&tile.grow(if liquid { 0 } else { -1 }), if swatch != 0 { swatch } else if wait { c.accent } else if bad { PINK.fill() } else if video { ORANGE.fill() } else if link { CYAN.fill() } else { GREEN.fill() }, 0);
+            back.wash(&tile.grow(if loose { 0 } else { -1 }), if swatch != 0 { swatch } else if wait { c.accent } else if bad { PINK.fill() } else if video { ORANGE.fill() } else if link { CYAN.fill() } else { GREEN.fill() }, 0);
             if wait {
                 back.write(&note.text, &tile, (if note.text.chars().count() > 2 { 14.0 } else { 22.0 }) * scale, INK, Align::Centre, Face::Ui, false);
             } else if swatch == 0 {
@@ -226,7 +227,7 @@ impl Toast {
             self.zones.push((r, a.id));
             x += px(40.0);
         }
-        back.frame(&bx(0, 0, size.w, size.h), c.line, 1);
+        back.edge(scale);
         back.end();
     }
 
