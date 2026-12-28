@@ -9,7 +9,7 @@
 use crate::base::*;
 use crate::capture::{PRETEND_SCREEN, grab_plain};
 use crate::settings::settings;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 /// Set when Windows refused to keep a window out of pictures of the screen (before Windows 10 of 2020). Glass would
 /// then show the window inside itself, so it stays off.
@@ -59,12 +59,42 @@ pub fn behind(area: Rect) -> Option<Image> {
     seen(area).map(|seen| frost(&seen))
 }
 
+/// Which desktop the tests pretend to have: 0 soft patches of colour, 1 a dark page, 2 a white page, 3 a crowd of
+/// bright tiles, 4 half white and half black.
+pub static PRETEND: AtomicU32 = AtomicU32::new(0);
+
+/// A page or tiles, to see what glass does to words and edges behind it.
+fn pretend_page(kind: u32, x: i32, y: i32) -> u32 {
+    if kind == 3 {
+        let (column, row) = (x.div_euclid(62), y.div_euclid(62));
+        let inside = x.rem_euclid(62) > 9 && y.rem_euclid(62) > 9;
+        const TILES: [u32; 7] = [0xE5484D, 0xF5D90A, 0x30A46C, 0x0091FF, 0x8E4EC6, 0xFFFFFF, 0x11181C];
+        return if inside { TILES[(column * 3 + row * 5).rem_euclid(7) as usize] } else { 0xFF802B };
+    }
+    let (paper, ink) = match kind {
+        1 => (0x15171C, 0x9AA3B5),
+        2 => (0xFFFFFF, 0x222222),
+        _ => (if x < 1400 { 0xFFFFFF } else { 0 }, 0x888888),
+    };
+    // lines of something like words: upright strokes with gaps
+    let (line, tall) = (y.div_euclid(22), y.rem_euclid(22));
+    let stroke = x.div_euclid(2);
+    let word = (stroke.div_euclid(3) * 7 + line * 13).rem_euclid(17);
+    let on = (6..16).contains(&tall) && word > 2 && (stroke.rem_euclid(3) == 0 || (tall == 6 + word % 3 * 4) || tall == 15 && word % 2 == 0);
+    if on { ink } else { paper }
+}
+
 /// A desktop for the tests, which have no screen to look at: soft patches of colour, the same every time.
 fn pretend(area: Rect) -> Image {
+    let kind = PRETEND.load(Relaxed);
     let mut image = Image::new(area.w(), area.h());
     for y in 0..area.h() {
         let fy = (area.top + y) as f32 / 900.0;
         for (x, p) in image.row_mut(y).iter_mut().enumerate() {
+            if kind > 0 {
+                *p = 0xFF000000 | pretend_page(kind, area.left + x as i32, area.top + y);
+                continue;
+            }
             let fx = (area.left + x as i32) as f32 / 1400.0;
             let wave = |a: f32, b: f32, c: f32| (((fx * a + fy * b + c).sin() * 0.5 + 0.5) * 200.0 + 30.0) as u32;
             *p = 0xFF000000 | wave(5.1, 2.3, 0.4) << 16 | wave(2.2, 4.7, 2.0) << 8 | wave(3.4, 1.9, 4.1);

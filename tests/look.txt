@@ -36,3 +36,11 @@ style-kashkool-light
 style-gnome-dark
 style-plasma-light
 style-tiling-dark
+liquid-dark-over-dark
+liquid-dark-over-bright
+liquid-dark-over-busy
+liquid-dark-over-half
+liquid-light-over-dark
+liquid-light-over-bright
+liquid-light-over-busy
+liquid-light-over-half

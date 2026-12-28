@@ -964,6 +964,18 @@ fn test_looks() {
                 check!((ink.max(under) + 0.05) / (ink.min(under) + 0.05) >= 4.5);
             }
         }
+        // Liquid glass over a dark page, a white one, a crowd of tiles, and half white, half black
+        for (kind, name) in [(1, "dark"), (2, "bright"), (3, "busy"), (4, "half")] {
+            snipt::glass::PRETEND.store(kind, std::sync::atomic::Ordering::Relaxed);
+            for dark in [true, false] {
+                (snipt::style::own().look, snipt::style::own().tone, settings().dark) = ("Liquid".to_string(), 0, dark);
+                let mut menu = new_menu();
+                menu.take_glass();
+                menu.render();
+                shot(&menu.back, &format!("liquid-{}-over-{name}", if dark { "dark" } else { "light" }));
+            }
+        }
+        snipt::glass::PRETEND.store(0, std::sync::atomic::Ordering::Relaxed);
         // a colour beside the style changes the accent and nothing else
         (snipt::style::own().look, snipt::style::own().tone, settings().dark) = ("Island".to_string(), snipt::kit::TONES[1], true);
         check!(colours().accent == 0xFF000000 | snipt::kit::PALETTES[snipt::kit::TONES[1]].1[5]);
