@@ -65,6 +65,27 @@ jobs:
             if (Test-Path "build\shots\$n.png") { "SHOT $n " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("build\shots\$n.png")) }
           }
           exit 0
+  # Pictures for the front page, drawn by Snipt's own code over a wallpaper at 200%. Only when the commit message
+  # says [pictures], and never on main or test. Each file is printed as "SHOT <file name> <base64>".
+  showcase:
+    needs: build
+    if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/test' && contains(github.event.head_commit.message, '[pictures]')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: snipt*
+          path: build
+          merge-multiple: true
+      - run: build\snipt-tests.exe showcase build\showcase tests\wallpaper.jpg
+        shell: cmd
+      - shell: pwsh
+        run: |
+          foreach ($f in (Get-ChildItem build\showcase -File | Where-Object { $_.Extension -in '.jpg', '.png' })) {
+            "SHOT " + $f.Name + " " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))
+          }
+          exit 0
   # The installer: the same snipt.exe with a small program in front of it, tried on a real Windows desktop.
   setup:
     needs: build

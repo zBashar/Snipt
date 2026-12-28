@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 mod frames_tests;
 mod sharing_tests;
+mod showcase_tests;
 mod update_tests;
 mod video_tests;
 mod window_tests;
@@ -53,8 +54,14 @@ pub fn shot(surface: &Surface, name: &str) {
     if SHOTS.get().is_empty() {
         return;
     }
+    if *AS_JPG.get() {
+        // whole screens over a wallpaper are far too big as png to print in a log
+        _ = std::fs::write(format!("{}\\{name}.jpg", SHOTS.get()), snipt::output::encode(&surface.to_image(), true));
+        return;
+    }
     _ = std::fs::write(format!("{}\\{name}.png", SHOTS.get()), snipt::output::encode(&surface.to_image(), false));
 }
+pub static AS_JPG: Ui<bool> = Ui::new(false);
 
 /// Stands for the first window on the pretend desktop.
 pub const FOLDER: HWND = HWND(0x7FFFFFF1usize as *mut _);
@@ -456,7 +463,13 @@ fn test_sound() {
 
 // ---------------------------------------------------------------- a made-up desktop to capture
 
+/// A wallpaper for the pictures of the front page. With it the made-up desktop is drawn to be looked at, not measured.
+pub static WALL: Ui<Option<ImageRef>> = Ui::new(None);
+
 pub fn desktop(w: i32, h: i32, scale: f32) -> ImageRef {
+    if let Some(wall) = WALL.get().clone() {
+        return showcase_tests::desktop(&wall, w, h, scale);
+    }
     let mut s = Surface::default();
     s.create(w, h);
     let px = |v: f32| (v * scale) as i32;
@@ -1663,6 +1676,7 @@ fn main() {
         ("gif", 5..) => sharing_tests::gif_test(&a[1..]),
         ("mounts", 2..) => sharing_tests::mounts(&a[1]),
         ("pictures", 2..) => sharing_tests::pictures(&a[1]),
+        ("showcase", 3..) => showcase_tests::showcase(&a[1], &a[2]),
         ("private", 2..) => sharing_tests::private_in(&a[1]),
         ("longpage", 6..) => long_page(&a[1..]),
         ("github", _) => update_tests::github_test(),

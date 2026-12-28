@@ -54,8 +54,20 @@ pub fn behind(area: Rect) -> Option<Image> {
 }
 
 /// A desktop for the tests, which have no screen to look at: soft patches of colour, the same every time.
+/// A desktop picture for the tests to stand in for the screen, so pictures of the menus show real glass.
+pub static STAGE: std::sync::Mutex<Option<Image>> = std::sync::Mutex::new(None);
+
 fn pretend(area: Rect) -> Image {
     let mut image = Image::new(area.w(), area.h());
+    if let Some(stage) = STAGE.lock().unwrap().as_ref() {
+        for y in 0..area.h() {
+            let from = stage.row((area.top + y).clamp(0, stage.h - 1));
+            for (x, p) in image.row_mut(y).iter_mut().enumerate() {
+                *p = from[(area.left + x as i32).clamp(0, stage.w - 1) as usize];
+            }
+        }
+        return image;
+    }
     for y in 0..area.h() {
         let fy = (area.top + y) as f32 / 900.0;
         for (x, p) in image.row_mut(y).iter_mut().enumerate() {

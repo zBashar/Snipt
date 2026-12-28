@@ -396,7 +396,7 @@ fn test_editing() {
 
 // ---------------------------------------------------------------- history
 
-fn at_time(minute: u16, hour: u16) -> SYSTEMTIME {
+pub(crate) fn at_time(minute: u16, hour: u16) -> SYSTEMTIME {
     SYSTEMTIME { wYear: 2026, wMonth: 12, wDayOfWeek: 2, wDay: 22, wHour: hour, wMinute: minute, wSecond: if hour == 9 { 7 } else { 0 }, wMilliseconds: 0 }
 }
 
