@@ -233,7 +233,7 @@ impl Widget {
 
     fn ring(&self, r: Rect, id: i32) {
         if self.focus == id {
-            self.back.frame(&self.flip(r).grow(self.px(2.0)), colours().accent_edge, 1.max(self.px(2.0)));
+            self.back.ring(&self.flip(r).grow(self.px(2.0)), colours().accent_edge, 1.max(self.px(2.0)));
         }
     }
 
@@ -351,6 +351,10 @@ impl Widget {
         let t = self.towards(id, on);
         let across = if anim::sliding() { t } else if on { 1.0 } else { 0.0 }; // the colour may fade; the block travels only if Windows lets things move
         self.back.cell(&at, anim::blend(anim::blend(if c.bg == 0 { c.panel } else { c.bg }, c.raise, self.lit(id)), c.accent, t));
+        if c.line >> 24 < 0x60 {
+            // a switch that is off is still seen as a switch, also in the styles without lines
+            self.back.ring(&at, anim::blend(c.muted & 0xFFFFFF | 0x90000000, c.accent & 0xFFFFFF, t), 1.max(self.px(1.0)));
+        }
         let knob = self.px(16.0);
         let inset = (track.h() - knob) / 2;
         let stretch = (self.px(4.0) as f32 * (1.0 - (2.0 * across - 1.0).abs())).round() as i32;

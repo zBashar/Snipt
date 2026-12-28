@@ -168,12 +168,19 @@ impl RecordBar {
         let back = &self.back;
         // the house style has strong lines between its pieces, the others a quiet one
         let (panel, paper) = (if c.panel >> 24 == 0 { c.ground } else { c.panel }, opposite(c.ink));
-        back.fill(&bx(0, 0, size.w, size.h), if crate::style::shape().shape == crate::kit::Shape::Kashkool { c.ink } else { anim::blend(c.ground, c.ink, 0.25) });
+        // The styles that rule lines have cells, the others round pieces on one sheet.
+        let loose = crate::style::loose();
+        let line = if crate::style::shape().shape == crate::kit::Shape::Kashkool { c.ink } else { anim::blend(c.ground, c.ink, 0.25) };
+        back.fill(&bx(0, 0, size.w, size.h), if loose { panel } else { line });
         let mut x = 0;
         // cells share one-pixel lines
         let mut cell = |x: &mut i32, width: i32, id: i32, fill: Argb| {
             let r = flip(bx(*x, 0, width, size.h));
-            back.fill(&r.grow(-1), fill);
+            if !loose {
+                back.fill(&r.grow(-1), fill);
+            } else if fill != panel {
+                back.block(&r.grow(-px(4.0)), fill);
+            }
             if id != NONE {
                 zones.push((r, id));
             }
@@ -182,7 +189,7 @@ impl RecordBar {
         };
         // Two dark buttons side by side would read as one, so a fine line keeps them apart.
         let divide = |line: i32| {
-            if on[0] && on[1] && stage != Stage::Saving {
+            if !loose && on[0] && on[1] && stage != Stage::Saving {
                 back.fill(&flip(bx(line, px(10.0), 1, size.h - 2 * px(10.0))), c.muted);
             }
         };
@@ -248,7 +255,9 @@ impl RecordBar {
                 }
             }
         }
+        self.back.edge(scale);
         self.back.end();
+        crate::glass::outline(self.hwnd, size, scale);
         self.zones = zones;
     }
 
@@ -270,6 +279,7 @@ impl RecordBar {
         // Taking no focus means the program being filmed keeps it.
         let place = bx(x, y, size.w, size.h);
         open_window(self as *mut RecordBar, WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, WS_POPUP, place, BAR_TITLE);
+        round_window(self.hwnd, true);
         unsafe {
             _ = SetWindowDisplayAffinity(self.hwnd, WDA_EXCLUDEFROMCAPTURE);
             self.render();

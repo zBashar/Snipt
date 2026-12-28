@@ -465,14 +465,16 @@ fn test_history() {
         h.render();
         shot(&h.back, ["history-1", "history-2-arabic", "history-3-dark-150", "history-4-low-screen"][look]);
         if look == 0 {
-            // the same in liquid glass
+            // the same in every style
             let before = snipt::style::own().look.clone();
-            for dark in [true, false] {
-                (snipt::style::own().look, settings().dark) = ("Liquid Glass".to_string(), dark);
+            for (style, dark) in snipt::kit::STYLES.iter().flat_map(|s| [(s, true), (s, false)]) {
+                (snipt::style::own().look, settings().dark) = (style.name.to_string(), dark);
+                h.glass = None;
                 h.render();
-                shot(&h.back, if dark { "liquid-dark-history" } else { "liquid-light-history" });
+                shot(&h.back, &format!("each-{}-{}-history", style.name.to_lowercase().replace(' ', "-"), if dark { "dark" } else { "light" }));
             }
-            snipt::style::own().look = before;
+            (snipt::style::own().look, settings().dark) = (before, false);
+            h.glass = None;
             h.render();
         }
         for z in &h.zones {

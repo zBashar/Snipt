@@ -468,6 +468,17 @@ impl Surface {
         }
     }
 
+    /// A line around `r` with the corners of the style: what the keyboard is on, or what is chosen.
+    pub fn ring(&self, r: &Rect, colour: Argb, t: i32) {
+        let round = crate::style::corner(r.h());
+        if round <= 0.0 {
+            return self.frame(r, colour, t);
+        }
+        let half = t as f32 / 2.0;
+        let at = D2D_RECT_F { left: r.left as f32 + half, top: r.top as f32 + half, right: r.right as f32 - half, bottom: r.bottom as f32 - half };
+        unsafe { self.target().DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: at, radiusX: round, radiusY: round }, self.brush(colour), t as f32, None) };
+    }
+
     pub fn frame(&self, r: &Rect, colour: Argb, t: i32) {
         self.fill(&rect(r.left, r.top, r.right, r.top + t), colour);
         self.fill(&rect(r.left, r.bottom - t, r.right, r.bottom), colour);
@@ -915,6 +926,11 @@ pub const OWN: Argb = 0xFFEE4F97;
 /// The colour of the style.
 pub fn accent() -> Argb {
     colours().accent
+}
+
+/// The same on near-black, where Snipt writes sizes and key names: some styles have a dark colour that would not show there.
+pub fn accent_on_ink() -> Argb {
+    if crate::kit::contrast(accent() & 0xFFFFFF, INK & 0xFFFFFF) >= 4.5 { accent() } else { PAPER }
 }
 
 /// Paints a window from its surface, the way every Snipt window answers WM_PAINT.

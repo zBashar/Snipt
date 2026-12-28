@@ -84,7 +84,7 @@ pub struct History {
     scroll: Level,
     motion: Motion,
     /// What is behind the window, blurred.
-    pub(crate) glass: Option<crate::glass::Ground>,
+    pub glass: Option<crate::glass::Ground>,
 }
 
 static HISTORY: Ui<Option<Box<History>>> = Ui::new(None);
@@ -187,7 +187,7 @@ impl History {
             None => self.back.say(words, &at, rules::LABEL * self.scale, ink, Align::Centre),
         }
         if self.focus == id {
-            self.back.frame(&at.grow(self.px(2.0)), c.accent_edge, 1.max(self.px(2.0)));
+            self.back.ring(&at.grow(self.px(2.0)), c.accent_edge, 1.max(self.px(2.0)));
         }
         self.zones.push((at, id));
     }
@@ -273,7 +273,7 @@ impl History {
                 }
             }
             if self.focus == id_of(i, 0) {
-                self.back.frame(&at, c.accent_edge, 1.max(self.px(3.0)));
+                self.back.ring(&at, c.accent_edge, 1.max(self.px(3.0)));
             }
             if column != 0 && !loose {
                 self.back.fill(&self.flip(bx(left, y, 1, high)), c.rule);

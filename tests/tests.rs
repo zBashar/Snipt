@@ -1066,9 +1066,15 @@ fn test_looks() {
     let rig = Rig::new(Mode::Area);
     let picture = crop(&rig.desktop, bx(140, 90, 860, 520)).map(ImageRef::new);
     let before = (snipt::style::own().look.clone(), settings().dark);
-    for dark in [true, false] {
-        (snipt::style::own().look, settings().dark) = ("Liquid Glass".to_string(), dark);
-        show_note(if dark { "liquid-dark-note" } else { "liquid-light-note" }, ToastKind::Done, l(S::Copied), "860 \u{00D7} 520", picture.clone(), "", 0);
+    for (style, dark) in snipt::kit::STYLES.iter().flat_map(|s| [(s, true), (s, false)]) {
+        (snipt::style::own().look, settings().dark) = (style.name.to_string(), dark);
+        let mut bar = RecordBar::default();
+        bar.area = bx(0, 0, 2560, 1440);
+        (bar.lines, bar.stage, bar.on, bar.sound) = (1440, BarStage::Ready, [true, true], true);
+        bar.fit_to(1900, 1.0);
+        bar.render();
+        shot(&bar.back, &format!("each-{}-{}-bar", style.name.to_lowercase().replace(' ', "-"), if dark { "dark" } else { "light" }));
+        show_note(&format!("each-{}-{}-note", style.name.to_lowercase().replace(' ', "-"), if dark { "dark" } else { "light" }), ToastKind::Done, l(S::Copied), "860 \u{00D7} 520", picture.clone(), "", 0);
     }
     (snipt::style::own().look, settings().dark) = before;
     show_note("toast-1-copied", ToastKind::Done, l(S::Copied), "860 \u{00D7} 520", picture.clone(), "", 0);
@@ -1480,12 +1486,12 @@ fn test_overlay() {
         rig.overlay.key_down(ESC, false, false);
         check!(rig.overlay.shapes.last().is_some_and(|s| label_box(s).right == 930)); // Arabic grows leftwards from the click
         rig.picture("overlay-3-markup");
-        // the same in liquid glass: each group of buttons is one sheet
+        // the same in every style
         let before = (snipt::style::own().look.clone(), settings().dark);
-        for dark in [true, false] {
-            (snipt::style::own().look, settings().dark) = ("Liquid Glass".to_string(), dark);
+        for (style, dark) in snipt::kit::STYLES.iter().flat_map(|s| [(s, true), (s, false)]) {
+            (snipt::style::own().look, settings().dark) = (style.name.to_string(), dark);
             rig.overlay.look_changed();
-            rig.picture(if dark { "liquid-dark-toolbar" } else { "liquid-light-toolbar" });
+            rig.picture(&format!("each-{}-{}-toolbar", style.name.to_lowercase().replace(' ', "-"), if dark { "dark" } else { "light" }));
         }
         (snipt::style::own().look, settings().dark) = before;
         rig.overlay.look_changed();

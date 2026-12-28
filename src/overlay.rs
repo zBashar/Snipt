@@ -2093,29 +2093,29 @@ impl Overlay {
             }
             let badge = self.badge_box();
             if shows(&badge) {
-                self.back.fill(&badge, INK);
+                self.back.block(&badge, INK);
                 let (w, h) = if self.framing { (self.final_size.w, self.final_size.h) } else { (framed.w(), framed.h()) };
                 let dimensions = format!("{w} \u{D7} {h}");
                 let word = self.badge_word();
                 if !word.is_empty() {
                     let inside = rect(badge.left + self.px(10.0), badge.top, badge.right - self.px(10.0), badge.bottom);
-                    self.back.write(&dimensions, &inside, rules::BODY * self.scale, accent(), Align::Left, Face::Mono, false);
+                    self.back.write(&dimensions, &inside, rules::BODY * self.scale, accent_on_ink(), Align::Left, Face::Mono, false);
                     self.back.say(&word, &inside, rules::LABEL * self.scale, PAPER, Align::Right);
                 } else {
-                    self.back.write(&dimensions, &badge, rules::BODY * self.scale, accent(), Align::Centre, Face::Mono, false);
+                    self.back.write(&dimensions, &badge, rules::BODY * self.scale, accent_on_ink(), Align::Centre, Face::Mono, false);
                 }
             }
         }
         if self.stage == Stage::Hover {
-            self.back.fill(&bx(r.left, self.mouse.y, r.w(), 1), accent());
-            self.back.fill(&bx(self.mouse.x, r.top, 1, r.h()), accent());
+            self.back.fill(&bx(r.left, self.mouse.y, r.w(), 1), accent_on_ink());
+            self.back.fill(&bx(self.mouse.x, r.top, 1, r.h()), accent_on_ink());
         }
         if self.hint && self.stage == Stage::Hover {
             let b = self.hint_box();
             if shows(&b) {
                 let c = colours();
-                self.back.fill(&b, plate());
-                self.back.frame(&b, INK, 1);
+                self.back.block(&b, plate());
+                self.back.ring(&b, if crate::style::loose() { 0x40000000 } else { INK }, 1);
                 let more = self.hint_more();
                 self.back.say(self.hint_text(), &rect(b.left, b.top, b.right, if more.is_empty() { b.bottom } else { b.top + self.px(37.0) }), rules::BODY * self.scale, c.ink, Align::Centre);
                 if !more.is_empty() {
@@ -2145,7 +2145,7 @@ impl Overlay {
             }
         }
         self.back.frame(&s.grow(2 * t), INK, t);
-        self.back.frame(&s.grow(t), accent(), t);
+        self.back.frame(&s.grow(t), accent_on_ink(), t);
         if self.stage != Stage::Ready || self.grab == Grab::MoveArea {
             return;
         }
@@ -2158,7 +2158,7 @@ impl Overlay {
             }
             let b = bx(xs[i % 3] - half, ys[i / 3] - half, 2 * half + 1, 2 * half + 1);
             self.back.fill(&b, INK);
-            self.back.fill(&b.grow(-t), accent());
+            self.back.fill(&b.grow(-t), accent_on_ink());
         }
     }
 
@@ -2202,7 +2202,7 @@ impl Overlay {
         }
         let centre = bx(b.left + 1 + 8 * cell, b.top + 1 + 8 * cell, cell, cell);
         self.back.frame(&centre.grow(2), INK, 1);
-        self.back.frame(&centre.grow(1), accent(), 1);
+        self.back.frame(&centre.grow(1), accent_on_ink(), 1);
 
         let strip = rect(b.left + 1, b.bottom - self.px(26.0), b.right - 1, b.bottom - 1);
         self.back.fill(&strip, plate());
@@ -2306,10 +2306,10 @@ impl Overlay {
                 let index = (item.id - COLOUR_FIRST) as usize;
                 self.back.wash(&inner, raised, 0);
                 let chip = inner.grow(-self.px(9.0));
-                self.back.fill(&chip.grow(1), c.ink);
-                self.back.fill(&chip, SWATCHES[index]);
+                self.back.block(&chip.grow(1), c.ink);
+                self.back.block(&chip, SWATCHES[index]);
                 if index == self.colour_index() {
-                    self.back.frame(&chip.grow(self.px(4.0)), c.ink, 1.max(self.px(2.0)));
+                    self.back.ring(&chip.grow(self.px(4.0)), c.ink, 1.max(self.px(2.0)));
                 }
                 continue;
             }
@@ -2391,10 +2391,10 @@ impl Overlay {
             let b = self.tip_box();
             let item = self.items[self.tip as usize];
             let arabic = settings().arabic;
-            self.back.fill(&b, INK);
+            self.back.block(&b, INK);
             let inside = rect(b.left + self.px(10.0), b.top, b.right - self.px(10.0), b.bottom);
             self.back.say(l(item.name), &inside, rules::LABEL * self.scale, PAPER, if arabic { Align::Right } else { Align::Left });
-            self.back.write(item.key, &inside, rules::LABEL * self.scale, accent(), if arabic { Align::Left } else { Align::Right }, Face::Mono, false);
+            self.back.write(item.key, &inside, rules::LABEL * self.scale, accent_on_ink(), if arabic { Align::Left } else { Align::Right }, Face::Mono, false);
         }
     }
 
