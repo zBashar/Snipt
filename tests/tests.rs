@@ -942,6 +942,35 @@ fn test_looks() {
     }
     settings().glass = true;
     {
+        // Every style of the kit, light and dark: the menu is drawn whole, solid, and its words read on it
+        use snipt::surface::{colours, luminance};
+        let before = snipt::style::own().clone();
+        for style in &snipt::kit::STYLES {
+            for dark in [false, true] {
+                (snipt::style::own().look, snipt::style::own().tone, settings().dark) = (style.name.to_string(), 0, dark);
+                let mut menu = new_menu();
+                menu.open = true;
+                menu.take_glass();
+                menu.render();
+                shot(&menu.back, &format!("style-{}-{}", style.name.to_lowercase().replace(' ', "-"), if dark { "dark" } else { "light" }));
+                let raw = menu.back.raw();
+                check!(raw.px.iter().all(|p| p >> 24 == 255));
+                for zone in &menu.zones {
+                    check!(zone.0.left >= 0 && zone.0.right <= menu.back.w && zone.0.bottom <= menu.back.h);
+                }
+                // the words against the ground they stand on, taken from the picture itself: a quiet spot of the help line
+                let ground = raw.at(menu.back.w - 4, menu.back.h / 2);
+                let (ink, under) = (luminance(colours().ink), luminance(ground));
+                check!((ink.max(under) + 0.05) / (ink.min(under) + 0.05) >= 4.5);
+            }
+        }
+        // a colour beside the style changes the accent and nothing else
+        (snipt::style::own().look, snipt::style::own().tone, settings().dark) = ("Island".to_string(), snipt::kit::TONES[1], true);
+        check!(colours().accent == 0xFF000000 | snipt::kit::PALETTES[snipt::kit::TONES[1]].1[5]);
+        *snipt::style::own() = before;
+        settings().dark = false;
+    }
+    {
         // Glass: the same size as what it was made from, no detail left, and dark or light with the theme
         let mut busy = Image::new(301, 203);
         for (i, p) in busy.px.iter_mut().enumerate() {

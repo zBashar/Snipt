@@ -326,8 +326,29 @@ impl Surface {
     /// A button, a field or a tile: its edge in the line colour, and `inside` within it. The two never lie over each
     /// other, so see-through colours come out as they are.
     pub fn cell(&self, r: &Rect, inside: Argb) {
-        self.frame(r, colours().line, 1);
-        self.fill(&r.grow(-1), inside);
+        let round = crate::style::corner(r.h());
+        if round <= 0.0 {
+            self.frame(r, colours().line, 1);
+            self.fill(&r.grow(-1), inside);
+            return;
+        }
+        // Round, in the styles that are: the inside first, then the line on the half pixel so that it stays one pixel thin.
+        let edge = D2D_RECT_F { left: r.left as f32 + 0.5, top: r.top as f32 + 0.5, right: r.right as f32 - 0.5, bottom: r.bottom as f32 - 0.5 };
+        let shape = D2D1_ROUNDED_RECT { rect: edge, radiusX: round, radiusY: round };
+        unsafe {
+            self.target().FillRoundedRectangle(&shape, self.brush(inside));
+            self.target().DrawRoundedRectangle(&shape, self.brush(colours().line), 1.0, None);
+        }
+    }
+
+    /// A filled piece with the corners of the style: the block of a switch, a mark on what is chosen.
+    pub fn block(&self, r: &Rect, colour: Argb) {
+        let round = crate::style::corner(r.h());
+        if round <= 0.0 {
+            return self.fill(r, colour);
+        }
+        let shape = D2D1_ROUNDED_RECT { rect: rect_f(r), radiusX: round, radiusY: round };
+        unsafe { self.target().FillRoundedRectangle(&shape, self.brush(colour)) };
     }
 
     /// The ground of a whole window: the glass, or the flat colour where there is none.
@@ -335,7 +356,7 @@ impl Surface {
         match glass.filter(|_| crate::glass::on()) {
             Some(glass) if glass.w >= self.w && glass.h >= self.h => self.draw_image(glass, &bx(0, 0, glass.w, glass.h)),
             // without the picture the see-through colours need something under them all the same
-            _ if crate::glass::on() => self.fill(&bx(0, 0, self.w, self.h), if settings().dark { 0xFF1B1B1D } else { 0xFFE4E4DF }),
+            _ if crate::glass::on() => self.fill(&bx(0, 0, self.w, self.h), 0xFF000000 | crate::style::look().ground),
             _ => self.fill(&bx(0, 0, self.w, self.h), flat),
         }
     }
@@ -643,27 +664,66 @@ pub const PAPER: Argb = 0xFFE6E6E1;
 /// For drawing, the same in both themes.
 pub const ORANGE_INK: Argb = 0xFFD97757;
 
-fn palette(glass: bool, dark: bool) -> &'static Palette {
-    static LIGHT: Palette = Palette { bg: 0xFFD8D8D3, panel: 0xFFE6E6E1, raise: 0xFFCBCBC5, soft: 0xFFCBCBC6, ink: 0xFF0D0D0D, muted: 0xFF55554F, accent: 0xFFD97757, accent_ink: 0xFF0D0D0D, line: 0xFF0D0D0D, clear: 0xFFE6E6E1, strong: 0xFF0D0D0D, on_strong: 0xFFD8D8D3 };
-    static DARK: Palette = Palette { bg: 0xFF070707, panel: 0xFF141414, raise: 0xFF242424, soft: 0xFF1D1D1B, ink: 0xFFE8E8E2, muted: 0xFF9A9A93, accent: 0xFF6EE81C, accent_ink: 0xFF070707, line: 0xFFE8E8E2, clear: 0xFF141414, strong: 0xFFE8E8E2, on_strong: 0xFF070707 };
-    // On glass the same names are mostly see-through: they are laid over the blurred picture, never over each other's flat colour.
-    static LIGHT_GLASS: Palette = Palette { bg: 0x16000000, panel: 0x66FFFFFF, raise: 0xB3FFFFFF, soft: 0x14000000, ink: 0xFF0D0D0D, muted: 0xFF454540, accent: 0xFFD97757, accent_ink: 0xFF0D0D0D, line: 0x30000000, clear: 0x00FFFFFF, strong: 0xD90D0D0D, on_strong: 0xFFF2F2EE };
-    static DARK_GLASS: Palette = Palette { bg: 0x40000000, panel: 0x17FFFFFF, raise: 0x2AFFFFFF, soft: 0x12FFFFFF, ink: 0xFFF2F2EE, muted: 0xFFC4C4BE, accent: 0xFF6EE81C, accent_ink: 0xFF070707, line: 0x2BFFFFFF, clear: 0x00FFFFFF, strong: 0x29FFFFFF, on_strong: 0xFFF2F2EE };
-    match (glass, dark) {
-        (false, false) => &LIGHT,
-        (false, true) => &DARK,
-        (true, false) => &LIGHT_GLASS,
-        (true, true) => &DARK_GLASS,
+/// The colours of the style that is chosen (`style.rs`), under the names Snipt draws with.
+fn palette(glass: bool) -> &'static Palette {
+    static MADE: crate::base::Ui<Vec<((String, usize, bool, bool), &'static Palette)>> = crate::base::Ui::new(Vec::new());
+    let t = crate::style::look();
+    let glass = glass && t.glass;
+    let key = (crate::style::own().look.clone(), crate::style::own().tone, t.dark, glass);
+    if let Some((_, made)) = MADE.get().iter().find(|m| m.0 == key) {
+        return made;
     }
+    let solid = |c: u32| 0xFF000000 | c;
+    let sheer = |c: crate::kit::Tint| ((c.a.clamp(0.0, 1.0) * 255.0).round() as u32) << 24 | c.rgb;
+    let square = t.shape == crate::kit::Shape::Kashkool;
+    let made = if glass {
+        // On glass the same names are mostly see-through: they are laid over the blurred picture, never over each other's flat colour.
+        let liquid = t.back == 7;
+        Palette {
+            bg: if t.dark { 0x40000000 } else { 0x16000000 },
+            panel: if liquid { sheer(t.card) } else if t.dark { 0x17FFFFFF } else { 0x66FFFFFF },
+            raise: if liquid { sheer(t.selected) } else if t.dark { 0x2AFFFFFF } else { 0xB3FFFFFF },
+            soft: if t.dark { 0x12FFFFFF } else { 0x14000000 },
+            ink: if t.dark { 0xFFF2F2EE } else { 0xFF0D0D0D },
+            muted: if t.dark { 0xFFC4C4BE } else { 0xFF454540 },
+            accent: solid(t.accent),
+            accent_ink: solid(t.on_accent),
+            line: if t.dark { 0x2BFFFFFF } else { 0x30000000 },
+            clear: 0x00FFFFFF,
+            strong: if t.dark { 0x29FFFFFF } else { 0xD90D0D0D },
+            on_strong: 0xFFF2F2EE,
+        }
+    } else {
+        let over = |c: crate::kit::Tint| solid(c.over(t.sheet));
+        let ink = over(t.text);
+        Palette {
+            bg: solid(t.base),
+            panel: solid(t.sheet),
+            raise: over(crate::kit::Tint { rgb: if t.dark { 0xFFFFFF } else { 0 }, a: 0.11 }),
+            soft: over(crate::kit::Tint { rgb: if t.dark { 0xFFFFFF } else { 0 }, a: 0.09 }),
+            ink,
+            muted: over(t.dim),
+            accent: solid(t.accent),
+            accent_ink: solid(t.on_accent),
+            // the house style has one strong line around everything; the others a quiet one
+            line: if square { ink } else { over(crate::kit::Tint { rgb: if t.dark { 0xFFFFFF } else { 0 }, a: 0.2 }) },
+            clear: solid(t.sheet),
+            strong: ink,
+            on_strong: solid(t.base),
+        }
+    };
+    let made: &'static Palette = Box::leak(Box::new(made));
+    MADE.get().push((key, made));
+    made
 }
 
 pub fn colours() -> &'static Palette {
-    palette(crate::glass::on(), settings().dark)
+    palette(true)
 }
 
 /// The colours without glass, for what must not be seen through: the bar that sits on a screen being filmed.
 pub fn solid_colours() -> &'static Palette {
-    palette(false, settings().dark)
+    palette(false)
 }
 
 /// A flat colour to write on, where glass would be too little: the theme's panel.

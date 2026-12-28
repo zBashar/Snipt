@@ -372,7 +372,7 @@ impl History {
     pub fn show(&mut self) {
         let r = place_at_home(&Home::default(), self.size(), &self.screen);
         open_window(self as *mut History, WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED, WS_POPUP, r, "Snipt recent");
-        round_window(self.hwnd, crate::glass::on());
+        round_window(self.hwnd, true);
         hide_from_captures(self.hwnd);
         self.glass = if crate::glass::on() { crate::glass::behind(r) } else { None };
         self.render();

@@ -441,7 +441,7 @@ pub fn show_toast(note: Note) {
     let toast = unsafe { &mut *this };
     open_window(this, WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, WS_POPUP, place, "Snipt note");
     crate::widget::hide_from_captures(toast.hwnd); // so it never shows up in the next capture
-    round_window(toast.hwnd, crate::glass::on());
+    round_window(toast.hwnd, true);
     toast.glass = if crate::glass::on() { crate::glass::behind(place) } else { None };
     toast.render();
     if replaces {

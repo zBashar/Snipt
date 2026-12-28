@@ -47,7 +47,13 @@ pub const START_UP: i32 = 43;
 pub const QUIT: i32 = 44;
 pub const GLASS: i32 = 45;
 pub const DONATE: i32 = 46;
-const IDS: usize = 47;
+/// The style before and the one after, in the order every program offers them.
+pub const STYLE_BEFORE: i32 = 47;
+pub const STYLE_NEXT: i32 = 48;
+pub const UNIVERSAL: i32 = 49;
+/// The colours beside the styles, as many as `kit::TONES`.
+pub const TONE_FIRST: i32 = 50;
+const IDS: usize = 61;
 /// The timer that looks behind the menu again.
 const GLASS_TIMER: usize = 7;
 
@@ -75,7 +81,7 @@ const HELP: f32 = 40.0;
 const DELAY: f32 = 48.0;
 const ROW: f32 = 46.0;
 const FOOTER: f32 = 42.0;
-const ROWS: i32 = 12;
+const ROWS: i32 = 14;
 pub const DONATE_LINK: &str = "https://github.com/sponsors/zBashar";
 const CLOSED: f32 = HEADER + 2.0 * TILE + VIDEO_ROW + HELP + DELAY;
 
@@ -247,7 +253,7 @@ impl Widget {
         let inset = (track.h() - knob) / 2;
         let stretch = (self.px(4.0) as f32 * (1.0 - (2.0 * across - 1.0).abs())).round() as i32;
         let left = anim::mix((track.left + inset) as f32, (track.right - inset - knob) as f32, across).round() as i32 - stretch / 2;
-        self.back.fill(&self.flip(bx(left, track.top + inset, knob + stretch, knob)), anim::blend(c.muted, c.accent_ink, t));
+        self.back.block(&self.flip(bx(left, track.top + inset, knob + stretch, knob)), anim::blend(c.muted, c.accent_ink, t));
         self.ring(track, id);
     }
 
@@ -478,8 +484,49 @@ impl Widget {
             self.toggle(a, s.test_versions, TEST_VERSIONS);
             let a = self.row(&mut y, S::StartWithWindows, None, START_UP, 0);
             self.toggle(a, starts_with_windows(), START_UP);
-            let a = self.row(&mut y, S::Glass, Some(l(S::GlassNote)), GLASS, 0);
-            self.toggle(a, s.glass, GLASS);
+            // The style: the same list, under the same names, as in Dockt, Kept and Typt
+            let own = crate::style::own().clone();
+            let a = self.row(&mut y, S::Style, Some(l(if own.follow { S::StyleShared } else { S::StyleOwn })), NONE, self.px(176.0));
+            let step = a.h();
+            // the arrows point the way the eye reads
+            let (before, next) = if arabic { ("\u{203A}", "\u{2039}") } else { ("\u{2039}", "\u{203A}") };
+            self.button(bx(a.right - self.px(176.0), a.top, step, a.h()), before, STYLE_BEFORE, false, Face::Ui);
+            self.button(bx(a.right - step, a.top, step, a.h()), next, STYLE_NEXT, false, Face::Ui);
+            let name = bx(a.right - self.px(176.0) + step - 1, a.top, self.px(176.0) - 2 * step + 2, a.h());
+            self.back.cell(&self.flip(name), c.panel);
+            self.back.write(own.style().name, &self.flip(name), rules::LABEL * scale, c.ink, Align::Centre, Face::Ui, false);
+            // its colours, in one line: the style's own first
+            {
+                let row = bx(0, y, self.px(WIDTH), self.px(ROW));
+                self.back.fill(&bx(self.px(rules::EDGE), y, row.w() - self.px(2.0 * rules::EDGE), 1), c.soft);
+                let count = crate::kit::TONES.len() as i32;
+                let side = self.px(22.0);
+                let room = row.w() - self.px(2.0 * rules::EDGE);
+                let gap = (room - count * side) / (count - 1);
+                let look = crate::style::look();
+                for (i, tone) in crate::kit::TONES.into_iter().enumerate() {
+                    let id = TONE_FIRST + i as i32;
+                    let at = bx(self.px(rules::EDGE) + i as i32 * (side + gap), y + (row.h() - side) / 2, side, side);
+                    let colour = if tone == 0 { c.muted } else { 0xFF000000 | crate::kit::PALETTES[tone].1[if look.dark { 5 } else { 4 }] };
+                    let chosen = own.tone == tone;
+                    let lit = self.lit(id).max(if chosen { 1.0 } else { 0.0 });
+                    let flipped = self.flip(at);
+                    if lit > 0.0 {
+                        self.back.cell(&flipped.grow(self.px(3.0)), anim::blend(c.clear, c.raise, lit));
+                    }
+                    self.back.block(&flipped, colour);
+                    if tone == 0 {
+                        // the style's own colours: the accent inside
+                        self.back.block(&flipped.grow(-self.px(6.0)), c.accent);
+                    }
+                    self.ring(at, id);
+                    self.zones.push((flipped.grow(self.px(3.0)), id));
+                }
+                y += self.px(ROW);
+            }
+            let all = measure(l(S::MakeUniversal), rules::LABEL * scale, Face::Ui).w + self.px(24.0);
+            let a = self.row(&mut y, S::AllApps, Some(l(S::AllAppsNote)), NONE, all);
+            self.button(bx(a.right - all, a.top, all, a.h()), l(S::MakeUniversal), UNIVERSAL, false, Face::Ui);
             // quiet: one row at the very end, nothing that pops up or reminds
             let donate = measure(l(S::Donate), rules::LABEL * scale, Face::Ui).w + self.px(24.0);
             let a = self.row(&mut y, S::Support, Some(l(S::SupportNote)), NONE, donate);
@@ -541,7 +588,7 @@ impl Widget {
             unsafe { _ = SetWindowPos(self.hwnd, None, r.left, r.top, r.w(), r.h(), SWP_NOZORDER | SWP_NOACTIVATE) };
         } else {
             open_window(self as *mut Widget, WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED, WS_POPUP, r, "Snipt");
-            round_window(self.hwnd, crate::glass::on());
+            round_window(self.hwnd, true);
             if !hide_from_captures(self.hwnd) {
                 self.render(); // no glass then: the menu would see itself
             }
@@ -577,6 +624,8 @@ impl Widget {
     }
 
     pub fn show(&mut self) {
+        crate::style::follow(); // the style the programs share may be another one by now
+        round_window(self.hwnd, true);
         self.glass = None; // looked at afresh every time it comes
         self.place();
         self.motion.arrive(self.hwnd, self.motion.home, self.slide());
@@ -642,7 +691,10 @@ impl Widget {
             17..=19 => s.video_lines = if id == LINES_FIRST + 1 { 1440 } else { 2160 },
             START_LINK => set_shortcut(Place::StartMenu, !has_shortcut(Place::StartMenu)),
             DESKTOP_LINK => set_shortcut(Place::Desktop, !has_shortcut(Place::Desktop)),
-            THEME => s.dark = !s.dark,
+            THEME => {
+                let own = crate::style::own().clone();
+                crate::style::choose(&own.look, own.tone, Some(!s.dark));
+            }
             LANGUAGE => s.arabic = !s.arabic,
             GEAR => {
                 self.open = !self.open;
@@ -700,7 +752,24 @@ impl Widget {
                 return app::run(if app::update_is_ready() { Command::Restart } else { Command::CheckUpdate }, 0);
             }
             START_UP => set_starts_with_windows(!starts_with_windows()),
-            GLASS => s.glass = !s.glass,
+            STYLE_BEFORE | STYLE_NEXT => {
+                let own = crate::style::own().clone();
+                let count = crate::kit::STYLES.len();
+                let now = crate::kit::find(&own.look).map_or(0, |f| f.0);
+                let next = if id == STYLE_NEXT { (now + 1) % count } else { (now + count - 1) % count };
+                // light or dark is the style's own again: some are always one of them
+                crate::style::choose(crate::kit::STYLES[next].name, own.tone, None);
+            }
+            TONE_FIRST..=60 => {
+                let own = crate::style::own().clone();
+                crate::style::choose(&own.look, crate::kit::TONES[(id - TONE_FIRST) as usize], own.dark);
+            }
+            UNIVERSAL => {
+                crate::style::universal();
+                settings().save();
+                crate::popups::show_toast_of(crate::popups::ToastKind::Done, l(S::MadeUniversal), l(S::MadeUniversalNote));
+                return self.refresh();
+            }
             DONATE => {
                 app::cancel_capture(); // out of the way of the browser
                 close_widget();
@@ -714,9 +783,9 @@ impl Widget {
             _ => return,
         }
         settings().save();
-        if id == THEME || id == GLASS {
+        if id == THEME || id == STYLE_BEFORE || id == STYLE_NEXT || (TONE_FIRST..=60).contains(&id) {
             self.take_glass(); // another tint, or none
-            round_window(self.hwnd, crate::glass::on());
+            round_window(self.hwnd, true);
             app::look_changed();
         }
         self.refresh();

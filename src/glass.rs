@@ -19,9 +19,14 @@ pub fn refused() {
     REFUSED.store(true, Relaxed);
 }
 
-/// Is the glass look in use?
-pub fn on() -> bool {
+/// May windows be seen through at all? Windows says so, and whether Snipt can keep itself out of its own pictures.
+pub fn allowed() -> bool {
     settings().glass && !REFUSED.load(Relaxed)
+}
+
+/// Is glass in use: it may be, and the chosen style is one of glass.
+pub fn on() -> bool {
+    allowed() && crate::style::look().glass
 }
 
 /// How much smaller the picture is while it is blurred. Blurring is what costs time, and a blurred picture has no
@@ -41,7 +46,8 @@ pub fn seen(area: Rect) -> Option<ImageRef> {
 
 /// A number that changes when the picture does: enough to tell whether the glass has to be made again.
 pub fn mark(seen: &Image) -> u64 {
-    let mut sum = 0xcbf29ce484222325u64 ^ settings().dark as u64;
+    let look = crate::style::look();
+    let mut sum = 0xcbf29ce484222325u64 ^ settings().dark as u64 ^ (look.pane.rgb as u64) << 8 ^ (look.pane.a.to_bits() as u64) << 32;
     for p in seen.px.iter().step_by(7) {
         sum = (sum ^ *p as u64).wrapping_mul(0x100000001b3);
     }
@@ -138,18 +144,26 @@ pub fn frost(seen: &Image) -> Image {
         std::mem::swap(&mut side, &mut other);
     }
     let small = turned(&side, sh, sw);
-    // the tint: enough of it that words on top read well whatever is behind
-    let dark = settings().dark;
-    let (tint, strength): ([u32; 3], u32) = if dark { ([14, 14, 16], 212) } else { ([240, 240, 236], 206) };
+    // the pane of the style: its colour, thin where the words read anyway and thicker where they would not
+    let look = crate::style::look();
+    let pane = [look.pane.rgb >> 16 & 255, look.pane.rgb >> 8 & 255, look.pane.rgb & 255];
+    // the same question for every shade of grey behind, asked once
+    let mut veils = [0u32; 17];
+    for (i, veil) in veils.iter_mut().enumerate() {
+        let grey = (i as u32 * 16).min(255);
+        *veil = (look.veil(grey << 16 | grey << 8 | grey) * 256.0).round() as u32;
+    }
     let tinted: Vec<[u32; 3]> = small
         .iter()
         .map(|p| {
-            // a little more colour first, since the tint takes some away
+            // a little more colour first, since the pane takes some away
             let grey = (p[0] as i32 * 77 + p[1] as i32 * 150 + p[2] as i32 * 29) >> 8;
+            let (at, part) = ((grey / 16) as usize, (grey % 16) as u32);
+            let strength = ((veils[at] * (16 - part) + veils[(at + 1).min(16)] * part) / 16).min(256);
             let mut out = [0u32; 3];
             for c in 0..3 {
-                let vivid = (grey + (p[c] as i32 - grey) * 5 / 4).clamp(0, 255) as u32;
-                out[c] = (vivid * (256 - strength) + tint[c] * strength) >> 8;
+                let vivid = (grey + (p[c] as i32 - grey) * 27 / 20).clamp(0, 255) as u32;
+                out[c] = (vivid * (256 - strength) + pane[c] * strength) >> 8;
             }
             out
         })

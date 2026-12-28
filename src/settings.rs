@@ -42,6 +42,8 @@ pub struct Settings {
     pub dark: bool,
     /// Windows show what is behind them, blurred, instead of a flat colour.
     pub glass: bool,
+    /// The style, shared with Dockt, Kept and Typt. `dark` and `glass` follow from it. See `style.rs`.
+    pub kit: Option<crate::kit::Own>,
     pub arabic: bool,
     /// 1080, 1440 or 2160; 0 until chosen, which means whatever suits the screen.
     pub video_lines: i32,
@@ -79,6 +81,7 @@ static SETTINGS: Ui<Settings> = Ui::new(Settings {
     jpg: false,
     dark: false,
     glass: true,
+    kit: None,
     arabic: false,
     video_lines: 0,
     video_pc_sound: true,
@@ -170,8 +173,15 @@ impl Settings {
         }
         let on = |name: &str, fallback: bool| read_int(name, fallback as i32) != 0;
         self.arabic = on("arabic", unsafe { GetUserDefaultUILanguage() } & 0x3FF == 0x01); // LANG_ARABIC
-        self.dark = on("dark", false);
-        self.glass = on("glass", true);
+        let own = crate::style::own();
+        for name in ["kit_style", "kit_style_tone", "kit_style_dark", "kit_style_follow", "kit_style_seen"] {
+            let value = read_text(name);
+            if name != "kit_style" || !value.trim().is_empty() {
+                own.line(name, &value);
+            }
+        }
+        crate::style::follow();
+        crate::style::restyle();
         self.replace_snipping_tool = on("replaceSnippingTool", true);
         self.copy_right_away = on("copyAtOnce", true);
         self.jpg = on("jpg", false);
@@ -215,8 +225,13 @@ impl Settings {
             let put_text = |name: &str, value: &str| _ = WritePrivateProfileStringW(w!("snipt"), PCWSTR(wide(name).as_ptr()), PCWSTR(wide(value).as_ptr()), file);
             let put = |name: &str, value: i32| put_text(name, &value.to_string());
             put("arabic", self.arabic as i32);
-            put("dark", self.dark as i32);
-            put("glass", self.glass as i32);
+            if let Some(own) = &self.kit {
+                for line in own.lines().lines() {
+                    if let Some((name, value)) = line.split_once('=') {
+                        put_text(name, value);
+                    }
+                }
+            }
             put("replaceSnippingTool", self.replace_snipping_tool as i32);
             put("copyAtOnce", self.copy_right_away as i32);
             put("jpg", self.jpg as i32);

@@ -722,6 +722,9 @@ fn name_of(c: Command) -> S {
 
 pub fn run(command: Command, delay: i32) {
     let main = main_window();
+    if crate::style::follow() {
+        look_changed(); // another program changed the style they share
+    }
     if command == Command::None {
         return sweep_pins();
     }
@@ -1111,13 +1114,13 @@ pub fn look_changed() {
     // a note or the list of recent snips that is up takes the new look too
     if let Some(t) = crate::popups::toast().filter(|t| !t.hwnd.is_invalid()) {
         t.glass = None;
-        round_window(t.hwnd, crate::glass::on());
+        round_window(t.hwnd, true);
         t.render();
         dirty(t.hwnd, None);
     }
     if let Some(h) = crate::history::history().filter(|h| !h.hwnd.is_invalid()) {
         h.glass = None;
-        round_window(h.hwnd, crate::glass::on());
+        round_window(h.hwnd, true);
         h.render();
         dirty(h.hwnd, None);
     }

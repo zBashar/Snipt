@@ -367,10 +367,11 @@ pub fn dirty(hwnd: HWND, r: Option<Rect>) {
     }
 }
 
-/// Round corners, where Windows has them for windows (11 and later): only with the glass look, which is soft all over.
-/// The square look stays square. Windows' own thin border goes, since Snipt draws its own line.
+/// Round corners, where Windows has them for windows (11 and later), in the styles that are round: small ones for
+/// small corners. The square styles stay square. Windows' own thin border goes, since Snipt draws its own line.
 pub fn round_window(hwnd: HWND, round: bool) {
-    let corners: u32 = if round { 2 } else { 1 };
+    let radius = if round { crate::style::look().radius } else { 0.0 };
+    let corners: u32 = if radius <= 0.0 { 1 } else if radius <= 4.0 { 3 } else { 2 };
     let no_border: u32 = 0xFFFFFFFE;
     unsafe {
         _ = DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(33), &corners as *const _ as *const _, 4);
