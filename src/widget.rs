@@ -505,6 +505,10 @@ impl Widget {
             let mut left = size.w - self.px(rules::EDGE) - total;
             self.back.say(l(if rolling { S::StopRecording } else { S::RecordVideo }), &self.flip(rect(self.px(46.0), y + self.px(6.0), left - self.px(6.0), y + self.px(27.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.ink }, start);
             self.back.say(if settings().replace_snipping_tool { "Win+Shift+R" } else { "MP4, 60 fps" }, &self.flip(rect(self.px(46.0), y + self.px(25.0), left - self.px(6.0), y + self.px(43.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.muted }, start);
+            if chosen {
+                // on the filled row the choices get a ground of their own, to be read on
+                self.back.block(&self.flip(bx(left, y + (video_height - height) / 2, total, height)), plate());
+            }
             self.track(bx(left, y + (video_height - height) / 2, total, height));
             for i in 0..3 {
                 let cell = bx(left, y + (video_height - height) / 2, widths[i], height);

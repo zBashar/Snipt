@@ -187,7 +187,7 @@ impl Toast {
             let swatch = self.swatch;
             back.wash(&tile.grow(if loose { 0 } else { -1 }), if swatch != 0 { swatch } else if wait { c.accent } else if bad { PINK.fill() } else if video { ORANGE.fill() } else if link { CYAN.fill() } else { GREEN.fill() }, 0);
             if wait {
-                back.write(&note.text, &tile, (if note.text.chars().count() > 2 { 14.0 } else { 22.0 }) * scale, INK, Align::Centre, Face::Ui, false);
+                back.write(&note.text, &tile, (if note.text.chars().count() > 2 { 14.0 } else { 22.0 }) * scale, c.accent_ink, Align::Centre, Face::Ui, false);
             } else if swatch == 0 {
                 back.draw_stroked(
                     if bad { Icon::Alert } else if video { Icon::Video } else if link { Icon::Link } else { Icon::Check },

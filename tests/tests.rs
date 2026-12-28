@@ -940,6 +940,21 @@ fn test_looks() {
         let raw = menu.back.raw();
         check!(raw.px.iter().all(|p| p >> 24 == 255));
     }
+    {
+        // The settings in Arabic and with a folder whose name is far too long; every answer about updates fits its line
+        let folder = std::mem::replace(&mut settings().folder, "D:\\Clients\\Northwind Industries Holdings International\\Quarterly campaign material\\Screenshots".to_string());
+        for (name, arabic, scale) in [("settings-long", false, 1.0), ("settings-long-arabic", true, 1.5)] {
+            settings().arabic = arabic;
+            let mut menu = snipt::widget::Widget::new(one_screen(1600, 900, scale));
+            menu.open = true;
+            menu.render();
+            shot(&menu.back, name);
+            for words in [S::CannotCheck, S::CannotTrust, S::CannotReplace, S::IsLatest, S::IsReady, S::Fetching, S::Checking] {
+                check!(measure(&fill(words, "2.10.10"), snipt::rules::LABEL, Face::Ui).w <= 214);
+            }
+        }
+        (settings().folder, settings().arabic) = (folder, false);
+    }
     settings().glass = true;
     {
         // Every style of the kit, light and dark: the menu is drawn whole, solid, and its words read on it
