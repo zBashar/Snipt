@@ -1,26 +1,28 @@
 # Snipt
 
-<img src="docs/banner.png" alt="Snipt: screenshots and screen video for Windows, in one small file">
+<img src="docs/banner.png" alt="Snipt: screenshots and screen video for Windows, written in Rust">
 
 **Snipt takes over from Snipping Tool.** Press Win+Shift+S, point at a window or at one panel inside it, click, and it is copied. Behind that
-are drawing tools, whole-page captures, 60 fps video, GIFs, backgrounds, text and QR codes, in one 0.8 MB file that rests at 2 MB of memory.
-No installer, no account, no tracking.
+are drawing tools, whole-page captures, 60 fps video, GIFs, backgrounds, text and QR codes, in a program of 1 MB.
+Written in Rust. One small installer, no account, no tracking.
 
 [Get it](#get-it) · [Highlights](#highlights) · [Everything it does](#everything-it-does) · [Shortcuts](#finding-your-way-around) · [Video](#video) · [Privacy](#privacy) · [Build it](#build-it)
 
 ## Get it
 
-1. Download **snipt.exe** from the [latest release](https://github.com/zBashar/Snipt/releases/latest) and put it in a folder you will keep.
-2. Open it. Windows may ask first, because the file is not signed: choose **More info**, then **Run anyway**.
-3. Press **Win+Shift+S** or **PrtSc**.
+1. Download **Snipt-Setup.exe** from the [latest release](https://github.com/zBashar/Snipt/releases/latest) and open it.
+2. Windows may ask first, because the file is not signed: choose **More info**, then **Run anyway**, and say yes when it asks for permission to install.
+3. Snipt installs like any other app, with a shortcut in the Start menu. A box lets it take the place of Snipping Tool. The installer file can be deleted afterwards.
+4. Press **Win+Shift+S** or **PrtSc**.
 
-For Windows 10 and 11, 64-bit. Updates arrive by themselves, and you can turn that off.
+For Windows 10 and 11, 64-bit. Updates arrive by themselves, and you can turn that off. To remove it: Settings > Apps > Installed apps.
+Prefer no installer? **snipt.exe** from the same release runs from any folder.
 
 ## Highlights
 
 | | |
 | --- | --- |
-| <img src="docs/point.png" alt="A chart inside a window, outlined under the pointer"><br>**Point at a part, get that part.** The folder tree, the file list, a side bar, a table, one card. Turn the wheel for something bigger or smaller. | <img src="docs/markup.png" alt="A capture with a highlight, a number, an arrow and a label"><br>**Mark it up where it is.** Arrows, shapes, pen, highlighter, text in English and Arabic, numbers and blur. The copy keeps up with what you draw. |
+| <img src="docs/point.png" alt="A window outlined under the pointer, with the magnifier beside it"><br>**Point at a part, get that part.** The folder tree, the file list, a side bar, a table, one card. Turn the wheel for something bigger or smaller. | <img src="docs/markup.png" alt="A capture with a highlight, a number, an arrow and a label"><br>**Mark it up where it is.** Arrows, shapes, pen, highlighter, text in English and Arabic, numbers and blur. The copy keeps up with what you draw. |
 | <img src="docs/background.png" alt="A capture set on an orange background with a shadow"><br>**Ready to show.** Paper, ink, orange, two gradients or the snip's own colour, with space, a shadow and round corners. | <img src="docs/hide.png" alt="An e-mail address and a card number covered with blur"><br>**Hide what is private.** One key finds e-mail addresses and phone numbers, and covers them. |
 | <img src="docs/recent.png" alt="The notes shown after a snip, and the list of recent snips"><br>**Nothing gets lost.** Drag the note into any app, or bring back anything from the last week. | <img src="docs/record.png" alt="A window about to be recorded, with the recording bar under it"><br>**Record at 60 fps.** 1080p, 1440p or 2160p, with the PC's sound, your microphone, both or neither. Turn short ones into GIFs. |
 
@@ -62,6 +64,7 @@ For Windows 10 and 11, 64-bit. Updates arrive by themselves, and you can turn th
 
 **Make it yours**
 - English and Arabic, laid out from right to left where it should be
+- Light or dark, with glass menus that show softly what is behind them, if you like
 - Light with orange, or black with green
 - Copy at once or show the tools first, your own shortcuts, your own folder
 - Updates that check their download before using it
@@ -150,11 +153,11 @@ Moving photographs and films make large GIFs. Windows, menus and pages stay smal
 
 ## How light it is
 
-Measured on Windows 11 with two 2560 x 1440 monitors:
+Measured on Windows 11 with two 2560 x 1440 monitors. The memory and time figures are from version 1.3 and will be measured again for 2.0:
 
 | | |
 | --- | --- |
-| Program size | 0.8 MB |
+| Program size | 1 MB |
 | Private memory in the tray, before the first capture | 2 MB |
 | Private memory in the tray, after a capture | 10 to 13 MB |
 | Private memory while the capture screen is open | 65 MB, given back afterwards |
