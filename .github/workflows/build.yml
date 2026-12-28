@@ -62,7 +62,7 @@ jobs:
         shell: pwsh
         run: |
           foreach ($f in (Get-ChildItem build\shots\*.png)) {
-            if ($f.Length -lt 400KB) { "SHOT $($f.BaseName) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName)) }
+            if ($f.Length -lt 900KB) { "SHOT $($f.BaseName) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName)) }
           }
           exit 0
   # The installer: the same snipt.exe with a small program in front of it, tried on a real Windows desktop.
