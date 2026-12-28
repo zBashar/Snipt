@@ -1,6 +1,6 @@
 # Snipt
 
-<img src="docs/banner.png" alt="Snipt: screenshots and screen video for Windows, written in Rust">
+<img src="docs/banner.jpg" alt="Snipt: screenshots and screen video for Windows, written in Rust">
 
 **Snipt takes over from Snipping Tool.** Press Win+Shift+S, point at a window or at one panel inside it, click, and it is copied. Behind that
 are drawing tools, whole-page captures, 60 fps video, GIFs, backgrounds, text and QR codes, in a program of 1 MB.
@@ -32,9 +32,9 @@ Prefer no installer? **snipt.exe** from the same release runs from any folder.
 
 | | |
 | --- | --- |
-| <img src="docs/point.png" alt="A window outlined under the pointer, with the magnifier beside it"><br>**Point at a part, get that part.** The folder tree, the file list, a side bar, a table, one card. Turn the wheel for something bigger or smaller. | <img src="docs/markup.png" alt="A capture with a highlight, a number, an arrow and a label"><br>**Mark it up where it is.** Arrows, shapes, pen, highlighter, text in English and Arabic, numbers and blur. The copy keeps up with what you draw. |
-| <img src="docs/background.png" alt="A capture set on an orange background with a shadow"><br>**Ready to show.** Paper, ink, orange, two gradients or the snip's own colour, with space, a shadow and round corners. | <img src="docs/hide.png" alt="An e-mail address and a card number covered with blur"><br>**Hide what is private.** One key finds e-mail addresses and phone numbers, and covers them. |
-| <img src="docs/recent.png" alt="The notes shown after a snip, and the list of recent snips"><br>**Nothing gets lost.** Drag the note into any app, or bring back anything from the last week. | <img src="docs/record.png" alt="A window about to be recorded, with the recording bar under it"><br>**Record at 60 fps.** 1080p, 1440p or 2160p, with the PC's sound, your microphone, both or neither. Turn short ones into GIFs. |
+| <img src="docs/point.jpg" alt="One panel of a window outlined under the pointer, with the magnifier beside it"><br>**Point at a part, get that part.** The folder tree, the file list, a side bar, a table, one card. Turn the wheel for something bigger or smaller. | <img src="docs/markup.jpg" alt="A capture with a box, an arrow and a label drawn on it"><br>**Mark it up where it is.** Arrows, shapes, pen, highlighter, text in English and Arabic, numbers and blur. The copy keeps up with what you draw. |
+| <img src="docs/background.jpg" alt="A capture set on a background with a shadow and round corners"><br>**Ready to show.** Paper, ink, orange, two gradients or the snip's own colour, with space, a shadow and round corners. | <img src="docs/hide.jpg" alt="An e-mail address covered with blur"><br>**Hide what is private.** One key finds e-mail addresses and phone numbers, and covers them. |
+| <img src="docs/recent.jpg" alt="The list of recent snips"><br>**Nothing gets lost.** Drag the note into any app, or bring back anything from the last week. | <img src="docs/record.jpg" alt="A window about to be recorded, with the recording bar under it"><br>**Record at 60 fps.** 1080p, 1440p or 2160p, with the PC's sound, your microphone, both or neither. Turn short ones into GIFs. |
 
 ## Everything it does
 
@@ -81,7 +81,7 @@ Prefer no installer? **snipt.exe** from the same release runs from any folder.
 
 ## Finding your way around
 
-![The capture screen](docs/screen.png)
+![The capture screen](docs/screen.jpg)
 
 **Press PrtSc or Win+Shift+S.** The screen dims and Snipt's menu appears in the bottom-right corner with everything it can do.
 Drag an area straight away, or pick something else from the menu first. The menu leaves as soon as you start selecting, and it is
@@ -94,7 +94,9 @@ wheel down for something smaller, such as one row or one card, and up for someth
 Drag the menu by its header if it is in the way. The next time it is back in its corner. Point at a button and the menu says what
 it does. The sliders button unfolds the settings:
 
-<img src="docs/widget.png" width="336" alt="The Snipt menu with settings open"> <img src="docs/widget-arabic.png" width="336" alt="The same menu in Arabic, in dark mode">
+| <img src="docs/widget.jpg" alt="The Snipt menu with settings open, as dark glass"> | <img src="docs/widget-arabic.jpg" alt="The same menu in Arabic"> |
+|---|---|
+| <img src="docs/menu.jpg" alt="The Snipt menu as glass over the desktop"><br>**Glass.** Menus show what is behind them, softly. | <img src="docs/dark.jpg" alt="The Snipt menu in solid dark"><br>**Or solid dark,** with one switch in settings. |
 
 **After a snip** a note appears in the corner for a few seconds. Drag it into another program, or use its buttons: Edit brings the snip
 back with all the tools, Pin keeps it on top, Save puts it in your folder. The clock button in the menu opens your recent snips, where a
@@ -136,7 +138,7 @@ picture over before you send it.
 
 ## Video
 
-![The recording bar](docs/recording.png)
+![The recording bar](docs/recording.jpg)
 
 Pick an area and a small bar appears under it. Press **Record**, then **Stop**. The bar and the orange frame are never in
 the video.
