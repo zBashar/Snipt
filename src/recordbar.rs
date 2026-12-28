@@ -172,6 +172,7 @@ impl RecordBar {
         let loose = crate::style::loose();
         let line = if crate::style::shape().shape == crate::kit::Shape::Kashkool { c.ink } else { anim::blend(c.ground, c.ink, 0.25) };
         back.fill(&bx(0, 0, size.w, size.h), if loose { panel } else { line });
+        back.sheen();
         let mut x = 0;
         // cells share one-pixel lines
         let mut cell = |x: &mut i32, width: i32, id: i32, fill: Argb| {
