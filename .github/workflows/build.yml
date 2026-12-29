@@ -26,6 +26,7 @@ jobs:
   # And tried where it runs.
   windows:
     needs: build
+    if: "!contains(github.event.head_commit.message, '[pictures]')"
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -68,6 +69,26 @@ jobs:
         run: |
           foreach ($f in (Get-ChildItem build\shots\*.png)) {
             if ($f.Length -lt 900KB) { "SHOT $($f.BaseName) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName)) }
+          }
+          exit 0
+  # Pictures drawn by Snipt's own code over a wallpaper, on thread branches only.
+  showcase:
+    needs: build
+    if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/test' && contains(github.event.head_commit.message, '[pictures]')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: snipt*
+          path: build
+          merge-multiple: true
+      - run: build\snipt-tests.exe showcase build\showcase tests\stage
+        shell: cmd
+      - shell: pwsh
+        run: |
+          foreach ($f in (Get-ChildItem build\showcase -File)) {
+            "SHOT " + $f.Name + " " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))
           }
           exit 0
   # The installer: the same snipt.exe with a small program in front of it, tried on a real Windows desktop.

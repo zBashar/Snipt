@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 mod frames_tests;
 mod sharing_tests;
+mod showcase_tests;
 mod update_tests;
 mod video_tests;
 mod window_tests;
@@ -1792,6 +1793,7 @@ fn main() {
         ("update", 3..) => update_tests::update_test(&a[1], &a[2]),
         ("unseen", 3..) => video_tests::unseen_test(number(1), number(2)),
         ("capture", _) => video_tests::capture_test(),
+        ("showcase", 3..) => showcase_tests::showcase(&a[1], &a[2]),
         ("animate", 6..) => video_tests::animate_test(&a[1..]),
         ("record", 8..) => video_tests::record_test(&a[1..]),
         ("encode", 7..) => {
