@@ -58,6 +58,7 @@ $listed = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$Name"
 function Listed($name) { (Get-ItemProperty $listed -ErrorAction SilentlyContinue).$name }
 function Started { (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue).$Name }
 function Task { schtasks /query /tn "$Name update" 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
+function Early { schtasks /query /tn "$Name start" 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 function Running { @(Get-Process $proc -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$home_\$Exe" }).Count }
 "Windows " + [Environment]::OSVersion.Version
 Check (Back) "the taskbar of Windows shows to begin with"
@@ -99,6 +100,7 @@ if (-not $OwnStart) { Check ((Started) -eq $starts) "it starts with Windows, fro
 Check (Test-Path $link) "the Start menu has it"
 Check ((New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath -eq "$home_\$Exe") "and that opens the installed program"
 Check (Task) "a task of Windows keeps it up to date"
+Check (Early) "another opens it at the sign-in, before Windows gets to it"
 $acl = (Get-Acl $home_).Access | Where-Object { $_.IdentityReference -match "Users|Everyone|Authenticated" -and $_.FileSystemRights -match "Write|Modify|FullControl" }
 Check ($null -eq $acl) "ordinary programs cannot change its folder"
 $open = (Get-Acl "$env:ProgramData\$Name").Access | Where-Object { $_.IdentityReference -match "Users" -and $_.FileSystemRights -match "Modify|FullControl" }
@@ -160,7 +162,7 @@ Check (Wait { (Asking) -eq 0 }) "the uninstaller closes"
 Check (Wait { -not (Test-Path $home_) } 20) "the folder of the program is gone"
 Check ($null -eq (Listed "DisplayName")) "Settings > Apps no longer lists it"
 Check (-not (Test-Path $link)) "the Start menu no longer has it"
-Check (-not (Task)) "the task is gone"
+Check (-not (Task) -and -not (Early)) "the tasks are gone"
 Check (@(Get-Process $proc -ErrorAction SilentlyContinue).Count -eq 0) "nothing of it runs"
 Check (Test-Path "$own\mine.txt") "the settings stay, because nobody asked to remove them"
 Check (Back) "the taskbar still shows"

@@ -29,6 +29,11 @@ pub fn task() -> String {
     format!("{} update", name())
 }
 
+/// The task that opens the program at the sign-in.
+fn early_task() -> String {
+    format!("{} start", name())
+}
+
 fn length(all: &[u8]) -> Option<usize> {
     all.len().checked_sub(16).filter(|&e| &all[e + 8..] == b"KITSETUP")
 }
@@ -408,14 +413,50 @@ fn make_task(remover: &Path) -> bool {
         minute = name().bytes().map(|b| b as u32).sum::<u32>() % 60,
         remover = remover.to_string_lossy()
     );
+    write_task(&task(), &xml)
+}
+
+fn write_task(called: &str, xml: &str) -> bool {
     let file = home().join("task.xml");
     let units: Vec<u8> = std::iter::once(0xfeffu16).chain(xml.encode_utf16()).flat_map(|u| u.to_le_bytes()).collect();
     if std::fs::write(&file, units).is_err() {
         return false;
     }
-    let made = std::process::Command::new("schtasks.exe").args(["/create", "/tn", &task(), "/xml"]).arg(&file).arg("/f").creation_flags(NO_WINDOW).status();
+    let made = std::process::Command::new("schtasks.exe").args(["/create", "/tn", called, "/xml"]).arg(&file).arg("/f").creation_flags(NO_WINDOW).status();
     _ = std::fs::remove_file(file);
     made.is_ok_and(|s| s.success())
+}
+
+fn drop_task(called: &str) {
+    _ = std::process::Command::new("schtasks.exe").args(["/delete", "/tn", called, "/f"]).creation_flags(NO_WINDOW).status();
+}
+
+/// What stands under "Run" Windows opens late: seconds after the desktop, sometimes more than a minute. This task
+/// opens the program in the moment someone signs in, as that person and without any rights of its own. "early" in
+/// app.txt is what the program is run with then. The program looks whether this person wants it to start with
+/// Windows (the value under "Run", which stays the switch, and stays the way in should the task be missing), and
+/// leaves at once if not.
+fn make_early_task(program: &Path) -> bool {
+    write_task(
+        &early_task(),
+        &format!(
+            r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Opens {name} at the sign-in, for those who let it start with Windows</Description><SecurityDescriptor>D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;AU)</SecurityDescriptor></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><GroupId>S-1-5-32-545</GroupId><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority><Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>"{program}"</Command><Arguments>{early}</Arguments></Exec></Actions>
+</Task>"#,
+            name = name(),
+            program = program.to_string_lossy(),
+            early = about("early"),
+        ),
+    )
 }
 
 /// `keep`: the program is not closed. That is for an update, which runs where it cannot see the person's windows: the
@@ -453,6 +494,10 @@ pub fn machine_install(files: &[(String, Vec<u8>)], keep: bool) -> Done {
     reg_number(root, &key, "EstimatedSize", (files.iter().map(|f| f.1.len()).sum::<usize>() / 1024) as u32);
     if !make_task(&remover) {
         return Err("the task that keeps it up to date could not be made".into());
+    }
+    // Without this one the program still starts with Windows, only later.
+    if !about("early").is_empty() {
+        _ = make_early_task(&program);
     }
     fresh_icons();
     Ok(())
@@ -583,7 +628,10 @@ pub fn machine_remove() -> Done {
     let own = in_place()?;
     let home = home();
     close_program();
-    _ = std::process::Command::new("schtasks.exe").args(["/delete", "/tn", &task(), "/f"]).creation_flags(NO_WINDOW).status();
+    drop_task(&task());
+    if !about("early").is_empty() {
+        drop_task(&early_task());
+    }
     reg_remove(HKEY_LOCAL_MACHINE, &listed());
     _ = std::fs::remove_file(shortcut("ProgramData"));
     _ = std::fs::remove_dir_all(shared());

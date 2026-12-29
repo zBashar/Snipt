@@ -318,6 +318,17 @@ pub fn set_starts_with_windows(on: bool) {
     }
 }
 
+/// Asked by the task at the sign-in, which is long before Windows gets to what stands under "Run": whether this copy
+/// is to start for this person at all. The value under "Run" stays the switch, and so does the list of Windows itself
+/// (Settings > Apps > Startup, Task Manager), whose no is an odd first number.
+pub fn wanted_at_sign_in() -> bool {
+    let mut mark = [0u8; 64];
+    let mut size = mark.len() as u32;
+    let key = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
+    let said = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, w!("Snipt"), RRF_RT_REG_BINARY, None, Some(mark.as_mut_ptr() as *mut _), Some(&mut size)) } == ERROR_SUCCESS;
+    starts_with_windows() && !(said && size > 0 && mark[0] & 1 == 1)
+}
+
 // ---------------------------------------------------------------- shortcuts, so Snipt opens like any other program
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -11,6 +11,8 @@ class = SniptMain
 run = Snipt
 run with = tray
 start = yes
+# What the program is run with in the moment someone signs in, by a task: long before Windows gets to "Run".
+early = --signin
 # Someone who had Snipt already gets it back the same quiet way.
 again with = tray
 # Where the settings are. They stay through updates and removal, unless the person asks otherwise.

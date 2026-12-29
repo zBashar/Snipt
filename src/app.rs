@@ -1022,8 +1022,23 @@ fn parse_command(word: &str) -> Command {
         "recent" | "history" => Command::History,
         "quit" => Command::Quit,
         "restart" => Command::Restart,
-        "tray" | "restarted" => Command::None,
+        "tray" | "restarted" | "--signin" => Command::None,
         _ => Command::Widget,
+    }
+}
+
+/// The sign-in is so early that Windows may not have its desktop yet. Until its taskbar shows there is nowhere to put
+/// a sign or a bar, so this waits for it, and never longer than a slow PC needs.
+fn await_desktop() {
+    let since = std::time::Instant::now();
+    loop {
+        let taskbar = unsafe { FindWindowW(w!("Shell_TrayWnd"), None) };
+        let waited = since.elapsed().as_secs();
+        // There but not to be seen: something else has put it away, and that is no reason to wait on.
+        if taskbar.is_ok_and(|t| unsafe { IsWindowVisible(t) }.as_bool() || waited >= 3) || waited >= 30 {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }
 
@@ -1038,6 +1053,11 @@ pub fn app_main(args: &[String]) -> i32 {
     }
     if args.len() == 2 && args[0] == "update" {
         return update::update_main(HWND(args[1].trim().parse::<usize>().unwrap_or(0) as _));
+    }
+    // The task at the sign-in, long before Windows gets to what stands under "Run".
+    let early = args.first().is_some_and(|a| a == "--signin");
+    if early && !crate::settings::wanted_at_sign_in() {
+        return 0;
     }
     let replace = args.first().is_some_and(|a| a == "replace");
     let command = if replace {
@@ -1091,6 +1111,9 @@ pub fn app_main(args: &[String]) -> i32 {
         RegisterClassW(&class);
         let Ok(main) = CreateWindowExW(WS_EX_TOOLWINDOW, w!("SniptMain"), w!("Snipt"), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance()), None) else { return 1 };
         set_main_window(main);
+        if early {
+            await_desktop();
+        }
         tray(NIM_ADD);
         WTSRegisterSessionNotification(main, 0); // this person's session only
         apply_hotkeys();
