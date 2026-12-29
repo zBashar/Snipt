@@ -59,7 +59,7 @@ fn grounds(shot: &Image, pane: &Rect) -> Vec<Argb> {
         i = next;
     }
     counted.sort_unstable_by(|a, b| b.cmp(a));
-    let mut colours: Vec<Argb> = counted.iter().take(4).map(|c| c.1).collect();
+    let mut colours: Vec<Argb> = counted.iter().take(3).map(|c| c.1).collect();
     // Up close there can be very little of it left, but then that is at the edge.
     let mut rim: Vec<Argb> = (pane.left..pane.right).step_by(4).flat_map(|x| [shot.at(x, pane.top + 2), shot.at(x, pane.bottom - 3)]).collect();
     rim.extend((pane.top..pane.bottom).step_by(4).flat_map(|y| [shot.at(pane.left + 2, y), shot.at(pane.right - 3, y)]));
@@ -396,7 +396,7 @@ pub fn frames(shot: &Image, pane: Rect) -> Vec<Rect> {
         }
 
         let mut found: Vec<(Rect, f64)> = Vec::new();
-        let mut consider = |r: Rect| {
+        let mut consider = |r: Rect, sure: bool| {
             if r.w() < SMALLEST || r.h() < SMALLEST {
                 return;
             }
@@ -410,11 +410,20 @@ pub fn frames(shot: &Image, pane: Rect) -> Vec<Rect> {
                     sides += 1;
                 }
             }
-            if seen < sides as f64 * (if sides > 2 { 0.625 } else { 0.8 }) {
+            if seen < sides as f64 * (match sides {
+                    0 | 1 => 0.95, // little to go by, so it has to be plain
+                    2 => 0.8,
+                    _ => 0.625,
+                }) {
                 return;
             }
             let r = r.shift(pane.left, pane.top);
             if close(&r, &pane, 6) || !filled(shot, &r, ground) {
+                return;
+            }
+            // A guess at the last side is no use where the corners have told already: that was a toolbar lying over it.
+            let shared = |f: &Rect| [f.left - r.left, f.top - r.top, f.right - r.right, f.bottom - r.bottom].iter().filter(|d| d.abs() <= 2).count();
+            if !sure && found.iter().any(|f| shared(&f.0) >= 3) {
                 return;
             }
             for f in found.iter_mut() {
@@ -432,12 +441,12 @@ pub fn frames(shot: &Image, pane: Rect) -> Vec<Rect> {
         };
         for a in &corners[0] {
             for b in &corners[1] {
-                consider(rect(a.x, a.y, b.x, b.y));
+                consider(rect(a.x, a.y, b.x, b.y), true);
             }
         }
         for a in &corners[2] {
             for b in &corners[3] {
-                consider(rect(b.x, a.y, a.x, b.y));
+                consider(rect(b.x, a.y, a.x, b.y), true);
             }
         }
         // With both corners of one end hidden, say by the names of the next row, the other end and any line across will do.
@@ -452,24 +461,24 @@ pub fn frames(shot: &Image, pane: Rect) -> Vec<Rect> {
         for a in &corners[0] {
             for b in corners[2].iter().filter(|b| (a.y - b.y).abs() <= 1 && b.x - a.x >= SMALLEST) {
                 for &y in bottoms.iter().filter(|&&y| y - a.y >= SMALLEST && half(&bottom, y, a.x, b.x)) {
-                    consider(rect(a.x, a.y, b.x, y));
+                    consider(rect(a.x, a.y, b.x, y), false);
                 }
             }
             for b in corners[3].iter().filter(|b| (a.x - b.x).abs() <= 1 && b.y - a.y >= SMALLEST) {
                 for &x in rights.iter().filter(|&&x| x - a.x >= SMALLEST && half(&right, x, a.y, b.y)) {
-                    consider(rect(a.x, a.y, x, b.y));
+                    consider(rect(a.x, a.y, x, b.y), false);
                 }
             }
         }
         for a in &corners[1] {
             for b in corners[3].iter().filter(|b| (a.y - b.y).abs() <= 1 && a.x - b.x >= SMALLEST) {
                 for &y in tops.iter().filter(|&&y| a.y - y >= SMALLEST && half(&top, y, b.x, a.x)) {
-                    consider(rect(b.x, y, a.x, a.y));
+                    consider(rect(b.x, y, a.x, a.y), false);
                 }
             }
             for b in corners[2].iter().filter(|b| (a.x - b.x).abs() <= 1 && a.y - b.y >= SMALLEST) {
                 for &x in lefts.iter().filter(|&&x| a.x - x >= SMALLEST && half(&left, x, b.y, a.y)) {
-                    consider(rect(x, b.y, a.x, a.y));
+                    consider(rect(x, b.y, a.x, a.y), false);
                 }
             }
         }
