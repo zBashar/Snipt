@@ -20,8 +20,6 @@ static WINDOWS: Ui<Option<Windows>> = Ui::new(None);
 /// When the shared file was last looked at.
 static WRITTEN: Ui<u64> = Ui::new(0);
 
-/// The chosen style, while another one is only tried on.
-static CHOSEN: Ui<Option<Own>> = Ui::new(None);
 /// What was chosen before, newest last, for the way back.
 static BEFORE: Ui<Vec<Own>> = Ui::new(Vec::new());
 /// A colour is being pulled over the wheel: one step back for all of it.
@@ -124,34 +122,11 @@ pub fn follow() -> bool {
         return false;
     }
     *WRITTEN.get() = written;
-    try_on(None);
     if !own().take() {
         return false;
     }
     restyle();
     settings().save();
-    true
-}
-
-/// The style that stays, also while another one is tried on.
-pub fn chosen() -> &'static Own {
-    CHOSEN.get().as_ref().unwrap_or(own())
-}
-
-/// Tries a style on without choosing it; None: back to the chosen one. True: Snipt looks different from here on.
-pub fn try_on(name: Option<&str>) -> bool {
-    let name = name.filter(|n| *n != chosen().style().name);
-    if name.unwrap_or(chosen().style().name) == own().style().name {
-        return false;
-    }
-    match name {
-        Some(name) => {
-            CHOSEN.get().get_or_insert_with(|| own().clone());
-            own().look = name.into();
-        }
-        None => *own() = CHOSEN.get().take().unwrap(),
-    }
-    restyle();
     true
 }
 
@@ -165,7 +140,6 @@ fn remember() {
 
 /// A style chosen in Snipt itself.
 pub fn choose(look: &str, colour: Option<u32>, dark: Option<bool>) {
-    try_on(None);
     *PULLING.get() = false;
     if (own().look.as_str(), own().colour, own().dark) != (look, colour, dark) {
         remember();
@@ -176,7 +150,6 @@ pub fn choose(look: &str, colour: Option<u32>, dark: Option<bool>) {
 
 /// The colour while it is pulled over the wheel.
 pub fn pull(colour: u32) {
-    try_on(None);
     if !std::mem::replace(PULLING.get(), true) {
         remember();
     }
@@ -192,7 +165,6 @@ pub fn before() -> Option<&'static Own> {
 
 /// Takes the last choice back: the style, its colour, light or dark, and whether Snipt went with the others.
 pub fn undo() {
-    try_on(None);
     *PULLING.get() = false;
     if let Some(was) = BEFORE.get().pop() {
         *own() = was;
@@ -202,7 +174,6 @@ pub fn undo() {
 
 /// "Make it universal": Dockt, Kept and Typt take Snipt's style.
 pub fn universal() {
-    try_on(None);
     own().universal("Snipt");
     *WRITTEN.get() = kit::written();
 }

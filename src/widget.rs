@@ -64,8 +64,6 @@ pub const UNDO: i32 = 64;
 const IDS: usize = 65;
 /// The timer that looks behind the menu again.
 const GLASS_TIMER: usize = 7;
-/// A moment on a style's card before it is tried on, so that passing over it does nothing.
-const TRY_TIMER: usize = 8;
 
 struct Tile {
     icon: Icon,
@@ -643,7 +641,7 @@ impl Widget {
             let a = self.row(&mut y, S::StartWithWindows, None, START_UP, 0);
             self.toggle(a, starts_with_windows(), START_UP);
             // The style has a page of its own
-            let own = crate::style::chosen().clone();
+            let own = crate::style::own().clone();
             let name = format!("{}  {}", own.style().name, if arabic { "\u{2039}" } else { "\u{203A}" });
             let wide = self.px(96.0).max(measure(&name, rules::LABEL * scale, Face::Ui).w + self.px(24.0));
             let a = self.row(&mut y, S::Style, Some(l(if own.follow { S::StyleShared } else { S::StyleOwn })), NONE, wide);
@@ -671,7 +669,7 @@ impl Widget {
         let scale = self.scale;
         let arabic = settings().arabic;
         let start = if arabic { Align::Right } else { Align::Left };
-        let own = crate::style::chosen().clone();
+        let own = crate::style::own().clone();
         let (edge, gap) = (self.px(rules::EDGE), self.px(8.0));
         let wide = self.px(WIDTH);
         // back, and what this page is
@@ -830,7 +828,7 @@ impl Widget {
     }
 
     fn wear(&mut self, colour: u32) {
-        let own = crate::style::chosen().clone();
+        let own = crate::style::own().clone();
         if own.colour != Some(colour) {
             crate::style::pull(colour);
             self.refresh();
@@ -871,34 +869,9 @@ impl Widget {
             glow.set(if i as i32 == id && id != NONE { 1.0 } else { 0.0 });
         }
         self.refresh();
-        self.soon();
         if self.glow.iter().any(|g| !g.resting()) {
             anim::want_frames(self.hwnd);
         }
-    }
-
-    /// The style whose card the mouse or the keyboard is on.
-    fn tried(&self) -> Option<&'static str> {
-        let id = if self.hot != NONE { self.hot } else { self.focus };
-        (self.styles && (STYLE_FIRST..WHEEL).contains(&id)).then(|| crate::kit::STYLES[(id - STYLE_FIRST) as usize].name)
-    }
-
-    /// Another card, or none: in a moment the menu wears it.
-    fn soon(&self) {
-        if self.styles && !self.hwnd.is_invalid() {
-            unsafe { SetTimer(Some(self.hwnd), TRY_TIMER, 120, None) };
-        }
-    }
-
-    /// Wears the style under the mouse, or the chosen one again.
-    pub fn try_on(&mut self) {
-        if crate::style::try_on(self.tried()) {
-            self.take_glass();
-            if !self.hwnd.is_invalid() {
-                round_window(self.hwnd, true);
-            }
-        }
-        self.refresh();
     }
 
     /// On a small screen at a high zoom level, shrink rather than run off the edge.
@@ -1027,7 +1000,7 @@ impl Widget {
             START_LINK => set_shortcut(Place::StartMenu, !has_shortcut(Place::StartMenu)),
             DESKTOP_LINK => set_shortcut(Place::Desktop, !has_shortcut(Place::Desktop)),
             THEME => {
-                let own = crate::style::chosen().clone();
+                let own = crate::style::own().clone();
                 crate::style::choose(&own.look, own.colour, Some(!s.dark));
             }
             LANGUAGE => s.arabic = !s.arabic,
@@ -1092,18 +1065,18 @@ impl Widget {
                 self.styles = id == STYLE_PAGE;
                 self.focus = NONE;
                 self.point_at(NONE);
-                return self.try_on();
+                return self.refresh();
             }
             STYLE_FIRST..WHEEL => {
-                let own = crate::style::chosen().clone();
+                let own = crate::style::own().clone();
                 crate::style::choose(crate::kit::STYLES[(id - STYLE_FIRST) as usize].name, own.colour, own.dark);
             }
             OWN_COLOUR => {
-                let own = crate::style::chosen().clone();
+                let own = crate::style::own().clone();
                 crate::style::choose(&own.look, None, own.dark);
             }
             SHADE_FIRST..=63 => {
-                let own = crate::style::chosen().clone();
+                let own = crate::style::own().clone();
                 crate::style::choose(&own.look, own.colour, [None, Some(false), Some(true)][(id - SHADE_FIRST) as usize]);
             }
             UNDO => {
@@ -1198,13 +1171,6 @@ impl Window for Widget {
             WM_TIMER if w.0 == GLASS_TIMER => {
                 if crate::glass::on() && unsafe { IsWindowVisible(hwnd) }.as_bool() && self.take_glass() {
                     self.refresh();
-                }
-                return LRESULT(0);
-            }
-            WM_TIMER if w.0 == TRY_TIMER => {
-                unsafe { _ = KillTimer(Some(hwnd), TRY_TIMER) };
-                if self.pressed == NONE && !self.hiding {
-                    self.try_on();
                 }
                 return LRESULT(0);
             }
@@ -1420,7 +1386,6 @@ impl Window for Widget {
                             self.focus = self.zones[((at + if backwards { -1 } else { 1 } + count) % count) as usize].1;
                         }
                         self.refresh();
-                        self.soon();
                         return LRESULT(0);
                     }
                     if (vk == VK_RETURN || vk == VK_SPACE) && self.focus != NONE {
@@ -1578,7 +1543,6 @@ pub fn choose_beside(mode: Command) {
 /// Gone at once.
 pub fn close_widget() {
     if let Some(mut widget) = WIDGET.get().take() {
-        crate::style::try_on(None);
         if !widget.hwnd.is_invalid() {
             widget.close_now();
         }
@@ -1592,9 +1556,6 @@ pub fn dismiss_widget() {
     if widget.recording != NONE {
         widget.recording = NONE;
         app::apply_hotkeys();
-    }
-    if crate::style::try_on(None) {
-        widget.refresh(); // a style only tried on does not stay
     }
     widget.hiding = false;
     let slide = widget.slide();
