@@ -230,7 +230,7 @@ impl Settings {
             let put = |name: &str, value: i32| put_text(name, &value.to_string());
             put("arabic", self.arabic as i32);
             if self.kit.is_some() {
-                let own = crate::style::chosen(); // not one that is only tried on
+                let own = crate::style::own();
                 for line in own.lines().lines() {
                     if let Some((name, value)) = line.split_once('=') {
                         put_text(name, value);

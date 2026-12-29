@@ -1002,13 +1002,10 @@ fn test_looks() {
             check!(colours().accent == 0xFFF7D7E6 && luminance(colours().accent_edge) < luminance(colours().accent));
         }
         {
-            // A style is tried on while the mouse is on its card, taken with a click, and every choice can be taken back
+            // Resting on a style's card changes nothing, a click takes it, and every choice can be taken back
             use snipt::style;
             (style::own().look, style::own().colour, style::own().dark, style::own().follow) = ("Windows".to_string(), None, Some(false), true);
             let start = style::own().clone();
-            check!(style::try_on(Some("Aero")) && style::own().look == "Aero" && style::chosen().look == "Windows");
-            check!(style::try_on(Some("Linux")) && style::try_on(None) && *style::own() == start && !style::try_on(None));
-            style::try_on(Some("Clear"));
             style::choose("Kashkool", None, Some(false));
             for colour in [0x112233, 0x445566, 0x778899] {
                 style::pull(colour); // one way over the wheel is one step
