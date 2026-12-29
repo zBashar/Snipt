@@ -24,6 +24,8 @@ struct Edges {
 
 const SHORTEST: i32 = 24; // shorter pieces are letters and details
 const SMALLEST: i32 = 40; // an artboard zoomed out further than this is not worth a click
+const NEAR: i32 = 8; // how far a side may stop short of a corner: its shadow starts a few pixels down
+const BARS: i32 = 48; // rulers and scroll bars are no thicker
 const MOST: usize = 1500; // of each kind, the longest ones. Only a page full of details has more
 
 fn alike(a: Argb, b: Argb, slack: i32) -> bool {
@@ -57,7 +59,67 @@ fn grounds(shot: &Image, pane: &Rect) -> Vec<Argb> {
         i = next;
     }
     counted.sort_unstable_by(|a, b| b.cmp(a));
-    counted.iter().take(3).map(|c| c.1).collect()
+    let mut colours: Vec<Argb> = counted.iter().take(4).map(|c| c.1).collect();
+    // Up close there can be very little of it left, but then that is at the edge.
+    let mut rim: Vec<Argb> = (pane.left..pane.right).step_by(4).flat_map(|x| [shot.at(x, pane.top + 2), shot.at(x, pane.bottom - 3)]).collect();
+    rim.extend((pane.top..pane.bottom).step_by(4).flat_map(|y| [shot.at(pane.left + 2, y), shot.at(pane.right - 3, y)]));
+    rim.iter_mut().for_each(|c| *c &= 0xFFFFFF);
+    rim.sort_unstable();
+    if let Some(most) = rim.chunk_by(|a, b| a == b).max_by_key(|same| same.len()) {
+        if !colours.contains(&most[0]) {
+            colours.push(most[0]);
+        }
+    }
+    colours
+}
+
+/// How far the largest connected area of the ground reaches. The panel of a canvas often has rulers and scroll bars in it too,
+/// and an artboard that runs out of sight does so there, not at the edge of the panel.
+fn reach(shot: &Image, pane: &Rect, ground: Argb) -> Rect {
+    fn root(up: &mut [usize], mut i: usize) -> usize {
+        while up[i] != i {
+            up[i] = up[up[i]];
+            i = up[i];
+        }
+        i
+    }
+    let mut up: Vec<usize> = Vec::new(); // which stretch each one belongs with
+    let mut areas: Vec<(i64, Rect)> = Vec::new();
+    let (mut above, mut here): (Vec<(i32, i32, usize)>, Vec<(i32, i32, usize)>) = Default::default();
+    for y in pane.top..pane.bottom {
+        here.clear();
+        let row = shot.row(y);
+        let (mut x, mut first) = (pane.left, 0);
+        while x < pane.right {
+            if !alike(row[x as usize], ground, 2) {
+                x += 1;
+                continue;
+            }
+            let from = x;
+            while x < pane.right && alike(row[x as usize], ground, 2) {
+                x += 1;
+            }
+            if x - from < 4 {
+                continue; // the gaps in letters and patterns
+            }
+            let me = up.len();
+            up.push(me);
+            areas.push(((x - from) as i64, rect(from, y, x, y + 1)));
+            while first < above.len() && above[first].1 <= from {
+                first += 1;
+            }
+            for a in above[first..].iter().take_while(|a| a.0 < x) {
+                let (a, b) = (root(&mut up, a.2), root(&mut up, me));
+                if a != b {
+                    up[b] = a;
+                    areas[a] = (areas[a].0 + areas[b].0, areas[a].1.join(&areas[b].1));
+                }
+            }
+            here.push((from, x, me));
+        }
+        std::mem::swap(&mut above, &mut here);
+    }
+    (0..up.len()).filter(|&i| up[i] == i).max_by_key(|&i| areas[i].0).map_or(Rect::default(), |i| areas[i].1)
 }
 
 /// Every straight edge between the ground and something else. What lies outside the pane counts as ground, so that an
@@ -171,7 +233,7 @@ impl Lines {
 }
 
 fn reaches(run: &Piece, at: i32) -> bool {
-    at >= run.from - 3 && at <= run.to + 3
+    at >= run.from - NEAR && at <= run.to + NEAR
 }
 
 /// A pixel on one of the four sides of a rectangle, so far along it and so far in.
@@ -292,31 +354,39 @@ pub fn frames(shot: &Image, pane: Rect) -> Vec<Rect> {
     if pane.w() < 2 * SMALLEST || pane.h() < 2 * SMALLEST {
         return frames;
     }
+    let mut looks = Vec::new();
     for ground in grounds(shot, &pane) {
+        let inner = reach(shot, &pane, ground);
+        looks.push((if inner.pixels() * 2 >= pane.pixels() { inner } else { pane }, ground));
+    }
+    let whole = pane;
+    let mut canvases: Vec<Rect> = Vec::new();
+    for (pane, ground) in looks {
+        let before = frames.len();
         let edges = edges_on(shot, &pane, ground);
         let (top, bottom, left, right) = (Lines::new(&edges.top), Lines::new(&edges.bottom), Lines::new(&edges.left), Lines::new(&edges.right));
         // Two opposite corners make a rectangle, whichever two. Artwork that runs over the edge can hide the others.
         let mut corners: [Vec<Point>; 4] = Default::default(); // top left, bottom right, top right, bottom left
         for t in &edges.top {
             for l in &edges.left {
-                if (t.from - l.line).abs() <= 3 && reaches(l, t.line) {
+                if (t.from - l.line).abs() <= NEAR && reaches(l, t.line) {
                     corners[0].push(point(l.line, t.line));
                 }
             }
             for r in &edges.right {
-                if (t.to - r.line).abs() <= 3 && reaches(r, t.line) {
+                if (t.to - r.line).abs() <= NEAR && reaches(r, t.line) {
                     corners[2].push(point(r.line, t.line));
                 }
             }
         }
         for b in &edges.bottom {
             for r in &edges.right {
-                if (b.to - r.line).abs() <= 3 && reaches(r, b.line) {
+                if (b.to - r.line).abs() <= NEAR && reaches(r, b.line) {
                     corners[1].push(point(r.line, b.line));
                 }
             }
             for l in &edges.left {
-                if (b.from - l.line).abs() <= 3 && reaches(l, b.line) {
+                if (b.from - l.line).abs() <= NEAR && reaches(l, b.line) {
                     corners[3].push(point(l.line, b.line));
                 }
             }
@@ -370,13 +440,54 @@ pub fn frames(shot: &Image, pane: Rect) -> Vec<Rect> {
                 consider(rect(b.x, a.y, a.x, b.y));
             }
         }
+        // With both corners of one end hidden, say by the names of the next row, the other end and any line across will do.
+        let lines = |kind: &[Piece]| {
+            let mut all: Vec<i32> = kind.iter().map(|p| p.line).collect();
+            all.sort_unstable();
+            all.dedup();
+            all
+        };
+        let (tops, bottoms, lefts, rights) = (lines(&edges.top), lines(&edges.bottom), lines(&edges.left), lines(&edges.right));
+        let half = |side: &Lines, line: i32, from: i32, to: i32| to - from >= SMALLEST && side.covered(line, from, to) >= 0.5;
+        for a in &corners[0] {
+            for b in corners[2].iter().filter(|b| (a.y - b.y).abs() <= 1 && b.x - a.x >= SMALLEST) {
+                for &y in bottoms.iter().filter(|&&y| y - a.y >= SMALLEST && half(&bottom, y, a.x, b.x)) {
+                    consider(rect(a.x, a.y, b.x, y));
+                }
+            }
+            for b in corners[3].iter().filter(|b| (a.x - b.x).abs() <= 1 && b.y - a.y >= SMALLEST) {
+                for &x in rights.iter().filter(|&&x| x - a.x >= SMALLEST && half(&right, x, a.y, b.y)) {
+                    consider(rect(a.x, a.y, x, b.y));
+                }
+            }
+        }
+        for a in &corners[1] {
+            for b in corners[3].iter().filter(|b| (a.y - b.y).abs() <= 1 && a.x - b.x >= SMALLEST) {
+                for &y in tops.iter().filter(|&&y| a.y - y >= SMALLEST && half(&top, y, b.x, a.x)) {
+                    consider(rect(b.x, y, a.x, a.y));
+                }
+            }
+            for b in corners[2].iter().filter(|b| (a.x - b.x).abs() <= 1 && a.y - b.y >= SMALLEST) {
+                for &x in lefts.iter().filter(|&&x| a.x - x >= SMALLEST && half(&left, x, b.y, a.y)) {
+                    consider(rect(x, b.y, a.x, a.y));
+                }
+            }
+        }
         for f in &found {
             let r = without_outline(shot, &f.0);
             if !frames.iter().any(|other| close(other, &r, 4)) {
                 frames.push(r);
             }
         }
+        // Seen from the bars around it, the canvas itself looks like one big picture. It is one if it has the grey of a canvas,
+        // and either fills the panel or holds several artboards.
+        let grey = alike(ground, (ground & 0xFF) * 0x010101, 0) && ground != 0 && ground != 0xFFFFFF;
+        let held = frames[before..].iter().filter(|r| r.pixels() * 100 >= pane.pixels()).count();
+        if grey && pane != whole && (held >= 3 || (held > 0 && close(&pane, &whole, BARS))) {
+            canvases.push(pane);
+        }
     }
+    frames.retain(|r| !canvases.iter().any(|c| r.clip(c).pixels() * 10 >= c.pixels() * 9));
     frames.sort_by_key(|r| -r.pixels());
     frames
 }

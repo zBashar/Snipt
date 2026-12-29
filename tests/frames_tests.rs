@@ -74,6 +74,40 @@ fn studio() -> ImageRef {
     ImageRef::new(s.to_image())
 }
 
+/// The panel of a canvas the way it often is: scroll bars in it, two rows close together, and the second one runs out of sight.
+const PANEL: Rect = Rect { left: 0, top: 80, right: 1300, bottom: 880 };
+const ROWS: [Rect; 6] = [
+    Rect { left: 200, top: 150, right: 520, bottom: 560 },
+    Rect { left: 540, top: 150, right: 860, bottom: 560 },
+    Rect { left: 880, top: 150, right: 1200, bottom: 560 },
+    Rect { left: 200, top: 580, right: 520, bottom: 850 },
+    Rect { left: 540, top: 580, right: 860, bottom: 850 },
+    Rect { left: 880, top: 580, right: 1200, bottom: 850 },
+];
+
+fn crowded() -> ImageRef {
+    let mut s = Surface::default();
+    s.create(1600, 900);
+    s.begin(None);
+    s.fill(&bx(0, 0, 1600, 900), 0xFF323232);
+    s.fill(&bx(1, 80, 1280, 770), 0xFF383838); // the scroll bars are what is left of the panel
+    for (i, r) in ROWS.iter().enumerate() {
+        s.fill(&rect(r.left - 2, r.top + 4, r.right + 1, (r.bottom + 2).min(850)), 0xFF2D2D2D); // a shadow, which starts lower
+        s.fill(&rect(r.left - 1, r.top - 1, r.right + 1, (r.bottom + 1).min(850)), if i == 0 { 0xFF4F80FF } else { 0xFF919191 });
+        artwork(&s, r, 0xFF4C8C72 + i as u32 * 0x1A0408);
+    }
+    for (i, r) in ROWS.iter().enumerate() {
+        // the names of the second row touch the first
+        let y = if i < 3 { r.top - 24 } else { r.top - 18 };
+        s.say(&format!("0{} - Four Seasons", i + 1), &bx(r.left, y, 200, 14), 10.0, 0xFFDDDDDD, Align::Left);
+        s.fill(&bx(r.left + 1, y + 1, 60, 5), 0xFFDDDDDD);
+    }
+    s.fill(&bx(480, 826, 200, 24), 0xFF262626); // a toolbar over two of them
+    s.end();
+    shot(&s, "frames-4-crowded");
+    ImageRef::new(s.to_image())
+}
+
 const MONITOR: Rect = Rect { left: 820, top: 40, right: 1580, bottom: 540 };
 const TIMELINE: Rect = Rect { left: 420, top: 550, right: 1580, bottom: 890 };
 const PICTURE: Rect = Rect { left: 880, top: 90, right: 1520, bottom: 450 };
@@ -210,6 +244,16 @@ pub fn test_frames() {
         let mut o = Box::new(Overlay::new(Mode::Area, Box::new(|_, _, _, _| {})));
         open(&mut o, &windows);
         check!(pointed(&mut o, 520, 300) == CANVAS);
+    }
+    {
+        let crowded = crowded();
+        for pane in [PANEL, bx(1, 80, 1280, 770), bx(0, 0, 1600, 900)] {
+            let found = frames(&crowded, pane);
+            for board in ROWS {
+                check!(at(&found, (board.left + board.right) / 2, board.top + 20) == board && at(&found, board.left + 6, board.top + 200) == board);
+            }
+            check!(at(&found, 100, 400).empty() && at(&found, 530, 300).empty()); // the canvas is not a picture
+        }
     }
     for around in [0xFF1D1D1Du32, 0xFF262626, 0xFF535353] {
         for upright in [false, true] {
