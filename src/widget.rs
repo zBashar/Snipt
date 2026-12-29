@@ -103,7 +103,9 @@ pub struct Widget {
     /// The settings show the page of the styles.
     pub styles: bool,
     /// The wheel as it was drawn last: its size, how light it is, the picture.
-    disc: Option<(i32, i32, Image)>,
+    disc: Option<(i32, Image)>,
+    /// Where on the wheel the colour was taken: a black one alone no longer says which colour it came from.
+    spot: (f32, f32, f32),
     /// Is it next to the capture screen, or open on its own?
     pub beside: bool,
     /// What the capture screen is doing.
@@ -138,15 +140,15 @@ pub struct Widget {
     glass_at: f64,
 }
 
-/// The wheel of colours as a picture, with nothing outside it. Drawn at half size: it has no edges but its own.
-fn wheel_picture(side: i32, light: f32) -> Image {
+/// The wheel of colours as a picture, always in its clearest colours, with nothing outside it. Drawn at half size: it has no edges but its own.
+fn wheel_picture(side: i32) -> Image {
     let mut picture = Image::new(side, side);
     let half = side as f32 / 2.0;
     let small = (side / 2).max(1);
     let colours: Vec<u32> = (0..small * small)
         .map(|i| {
             let (x, y) = (((i % small) as f32 + 0.5) / small as f32 * 2.0 - 1.0, ((i / small) as f32 + 0.5) / small as f32 * 2.0 - 1.0);
-            crate::colour::wheel(y.atan2(x) / std::f32::consts::TAU, x.hypot(y), light)
+            crate::colour::wheel(y.atan2(x) / std::f32::consts::TAU, x.hypot(y), 1.0)
         })
         .collect();
     for y in 0..side {
@@ -173,6 +175,7 @@ impl Widget {
             open: false,
             styles: false,
             disc: None,
+            spot: (0.0, 0.0, 1.0),
             beside: false,
             mode: Command::None,
             screen,
@@ -696,13 +699,12 @@ impl Widget {
         let c = colours();
         let disc = self.px(DISC);
         self.back.film(&bx(0, y - self.px(4.0), wide, disc + self.px(8.0)), self.px(3.0));
-        let (turn, out, light) = crate::colour::place(crate::style::look().accent);
-        let step = (light * 40.0).round() as i32;
-        if self.disc.as_ref().is_none_or(|d| (d.0, d.1) != (disc, step)) {
-            self.disc = Some((disc, step, wheel_picture(disc, step as f32 / 40.0)));
+        let (turn, out, light) = self.spot();
+        if self.disc.as_ref().is_none_or(|d| d.0 != disc) {
+            self.disc = Some((disc, wheel_picture(disc)));
         }
         let at = self.flip(bx(edge, y, disc, disc));
-        if let Some((_, _, picture)) = &self.disc {
+        if let Some((_, picture)) = &self.disc {
             self.back.draw_sheet(picture, &at);
         }
         let (sin, cos) = (turn * std::f32::consts::TAU).sin_cos();
@@ -727,9 +729,11 @@ impl Widget {
         self.knob(grip.left, (bar.top + bar.bottom) / 2, 0xFF000000 | crate::style::look().accent);
         self.ring(bar, LIGHTNESS);
         self.zones.push((self.flip(bar.grow(self.px(8.0))), LIGHTNESS));
-        let word = l(S::OwnColour);
-        let button = (measure(word, rules::LABEL * scale, Face::Ui).w + self.px(24.0)).min(room);
-        self.button(bx(left, y + disc - self.px(28.0), button, self.px(28.0)), word, OWN_COLOUR, own.colour.is_none(), Face::Ui);
+        if own.colour.is_some() {
+            let word = l(S::OwnColour);
+            let button = (measure(word, rules::LABEL * scale, Face::Ui).w + self.px(24.0)).min(room);
+            self.button(bx(left, y + disc - self.px(28.0), button, self.px(28.0)), word, OWN_COLOUR, false, Face::Ui);
+        }
         y += disc + self.px(8.0);
 
         // light or dark
@@ -810,24 +814,40 @@ impl Widget {
         self.zones.push((at, id));
     }
 
+    /// Where the colour lies on the wheel and on the bar beside it. The bar starts full while the style has its own colour.
+    fn spot(&self) -> (f32, f32, f32) {
+        let accent = crate::style::look().accent & 0xFFFFFF;
+        let (turn, out, light) = self.spot;
+        if crate::style::own().colour.is_none() {
+            let (turn, out, _) = crate::colour::place(accent);
+            (turn, out, 1.0)
+        } else if crate::colour::wheel(turn, out, light) == accent {
+            self.spot
+        } else {
+            crate::colour::place(accent)
+        }
+    }
+
     /// The colour under the pointer, on the wheel or on the bar beside it, taken while it is pulled.
     fn pick(&mut self, p: Point) {
         let Some((zone, _)) = self.zones.iter().find(|z| z.1 == self.pressed).copied() else { return };
-        let (turn, out, light) = crate::colour::place(crate::style::look().accent);
+        let (turn, out, light) = self.spot();
         let next = if self.pressed == WHEEL {
             let reach = zone.w() as f32 / 2.0;
             let (x, y) = ((p.x - zone.left) as f32 - reach, (p.y - zone.top) as f32 - reach);
-            // a colour from the middle of the bar, if the last one was nearly black or white
-            crate::colour::wheel(y.atan2(x) / std::f32::consts::TAU, x.hypot(y) / (reach - self.px(9.0) as f32), light.clamp(0.15, 0.95))
+            // the clear colour, if the last one was nearly black
+            (y.atan2(x) / std::f32::consts::TAU, x.hypot(y) / (reach - self.px(9.0) as f32), if light < 0.15 { 1.0 } else { light })
         } else {
             let bar = zone.grow(-self.px(8.0));
             let along = (p.x - bar.left) as f32 / bar.w().max(1) as f32;
-            crate::colour::wheel(turn, out, if settings().arabic { 1.0 - along } else { along })
+            (turn, out, if settings().arabic { 1.0 - along } else { along })
         };
         self.wear(next);
     }
 
-    fn wear(&mut self, colour: u32) {
+    fn wear(&mut self, (turn, out, light): (f32, f32, f32)) {
+        self.spot = (turn.rem_euclid(1.0), out.clamp(0.0, 1.0), light.clamp(0.0, 1.0));
+        let colour = crate::colour::wheel(turn, out, light);
         let own = crate::style::own().clone();
         if own.colour != Some(colour) {
             crate::style::pull(colour);
@@ -837,14 +857,14 @@ impl Widget {
 
     /// The same from the keyboard: around and outwards on the wheel, along on the bar.
     fn nudge(&mut self, vk: VIRTUAL_KEY) {
-        let (turn, out, light) = crate::colour::place(crate::style::look().accent);
+        let (turn, out, light) = self.spot();
         let along = if vk == VK_RIGHT || vk == VK_UP { 1.0 } else { -1.0 };
         let colour = if self.focus == LIGHTNESS {
-            crate::colour::wheel(turn, out, light + along * 0.05)
+            (turn, out, light + along * 0.05)
         } else if vk == VK_UP || vk == VK_DOWN {
-            crate::colour::wheel(turn, (out + along * 0.08).clamp(0.0, 1.0), light)
+            (turn, out + along * 0.08, light)
         } else {
-            crate::colour::wheel(turn + along / 36.0, out.max(0.3), light)
+            (turn + along / 36.0, out.max(0.3), light)
         };
         self.wear(colour);
         settings().save();

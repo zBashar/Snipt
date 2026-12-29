@@ -987,7 +987,7 @@ fn test_looks() {
             menu.take_glass();
             menu.render();
             shot(&menu.back, &format!("choose-{}", style.name.to_lowercase().replace(' ', "-")));
-            for id in (snipt::widget::STYLE_BACK..=snipt::widget::SHADE_FIRST + 2).filter(|id| *id != snipt::widget::STYLE_PAGE) {
+            for id in (snipt::widget::STYLE_BACK..=snipt::widget::SHADE_FIRST + 2).filter(|id| ![snipt::widget::STYLE_PAGE, snipt::widget::OWN_COLOUR].contains(id)) {
                 check!(menu.zones.iter().any(|z| z.1 == id && z.0.left >= 0 && z.0.right <= menu.back.w && z.0.bottom <= menu.back.h));
             }
         }
@@ -999,6 +999,15 @@ fn test_looks() {
             (menu.open, menu.styles) = (true, true);
             menu.render();
             shot(&menu.back, "choose-pale");
+            check!(menu.zones.iter().any(|z| z.1 == snipt::widget::OWN_COLOUR)); // "Reset colour" is there with a colour of one's own, and not without
+            snipt::style::own().colour = None;
+            menu.render();
+            check!(!menu.zones.iter().any(|z| z.1 == snipt::widget::OWN_COLOUR));
+            snipt::style::own().colour = Some(0x401028);
+            menu.render();
+            shot(&menu.back, "choose-deep"); // the wheel stays clear beside a dark colour
+            snipt::style::own().colour = Some(0xF7D7E6);
+            menu.render();
             check!(colours().accent == 0xFFF7D7E6 && luminance(colours().accent_edge) < luminance(colours().accent));
         }
         {

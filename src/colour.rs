@@ -91,7 +91,13 @@ pub fn against(rgb: u32, grounds: &[u32], least: f32) -> u32 {
 
 /// Black or white, whichever reads better on `fill`. One of them always reaches 4.5 to 1.
 pub fn on(fill: u32) -> u32 {
-    if contrast(0xFFFFFF, fill) >= 4.5 || contrast(0xFFFFFF, fill) >= contrast(0x0B0B0B, fill) { 0xFFFFFF } else { 0x0B0B0B }
+    if contrast(0xFFFFFF, fill) >= 4.5 {
+        0xFFFFFF
+    } else if contrast(0x0B0B0B, fill) >= 4.5 {
+        0x0B0B0B
+    } else {
+        0x000000
+    }
 }
 
 /// What `rgb` becomes on `grounds`: the solid colours it can lie on in this style, at least one.
@@ -99,16 +105,33 @@ pub fn smart(rgb: u32, grounds: &[u32]) -> Smart {
     Smart { fill: rgb, edge: against(rgb, grounds, 3.), on: on(rgb), text: against(rgb, grounds, 4.5) }
 }
 
-/// The colour at a place on the wheel: `turn` around it from 0 to 1, `out` from the grey middle (0) to the rim (1).
-/// `light` is the slider beside it, 0 to 1; the middle of it gives the fullest colours.
+/// The colour at a place on the wheel: `turn` around it from 0 to 1, `out` from the white middle (0) to the full
+/// colour at the rim (1). `light` is the slider beside it: 1 gives the clear colours, 0 is black. The wheel itself is
+/// always drawn with `light` 1, so that it shows full colours whatever is chosen.
 pub fn wheel(turn: f32, out: f32, light: f32) -> u32 {
-    colour(0.35 + 0.6 * light.clamp(0., 1.), 0.26 * out.clamp(0., 1.), turn.rem_euclid(1.))
+    let (turn, out, light) = (turn.rem_euclid(1.) * 6., out.clamp(0., 1.), light.clamp(0., 1.));
+    let part = |n: f32| {
+        let k = (n + turn) % 6.;
+        ((light - light * out * k.min(4. - k).clamp(0., 1.)) * 255.).round() as u32
+    };
+    part(5.) << 16 | part(3.) << 8 | part(1.)
 }
 
 /// Where a colour lies on the wheel: the way back from `wheel`.
 pub fn place(rgb: u32) -> (f32, f32, f32) {
-    let (l, c, h) = parts(rgb);
-    (h, (c / 0.26).min(1.), ((l - 0.35) / 0.6).clamp(0., 1.))
+    let [r, g, b] = [16, 8, 0].map(|s| (rgb >> s & 255) as f32 / 255.);
+    let (high, low) = (r.max(g).max(b), r.min(g).min(b));
+    let far = high - low;
+    let turn = if far <= 0. {
+        0.
+    } else if high == r {
+        ((g - b) / far).rem_euclid(6.)
+    } else if high == g {
+        (b - r) / far + 2.
+    } else {
+        (r - g) / far + 4.
+    };
+    (turn / 6., if high > 0. { far / high } else { 0. }, high)
 }
 
 #[cfg(test)]
@@ -121,6 +144,16 @@ mod tests {
             let (l, c, h) = parts(rgb);
             let back = colour(l, c, h);
             assert!((0..3).all(|i| ((rgb >> (8 * i) & 255) as i32 - (back >> (8 * i) & 255) as i32).abs() <= 2), "{rgb:06X} {back:06X}");
+        }
+    }
+
+    #[test]
+    fn the_wheel_is_clear_and_leads_back() {
+        assert_eq!([wheel(0., 1., 1.), wheel(1. / 3., 1., 1.), wheel(2. / 3., 1., 1.), wheel(0.4, 0., 1.), wheel(0.4, 1., 0.)], [0xFF0000, 0x00FF00, 0x0000FF, 0xFFFFFF, 0]);
+        for rgb in [0xFF0000, 0x6EE81C, 0x4CC2FF, 0x101010, 0xFFFFFF, 0xD97757, 0x8040C0] {
+            let (turn, out, light) = place(rgb);
+            let back = wheel(turn, out, light);
+            assert!((0..3).all(|i| ((rgb >> (8 * i) & 255) as i32 - (back >> (8 * i) & 255) as i32).abs() <= 1), "{rgb:06X} {back:06X}");
         }
     }
 

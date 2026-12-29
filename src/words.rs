@@ -346,7 +346,7 @@ const WORDS: [[&str; 2]; 172] = [
     ["Buy me a cup of tea", "اشترِ لي كوب شاي"],
     ["Colour", "اللون"],
     ["Pick any: the words on it stay easy to read.", "اختر أي لون، وتبقى الكلمات عليه واضحة."],
-    ["The style's own", "لون النمط"],
+    ["Reset colour", "إعادة تعيين اللون"],
     ["Light or dark", "فاتح أو داكن"],
     ["As Windows", "مثل Windows"],
     ["Light", "فاتح"],
