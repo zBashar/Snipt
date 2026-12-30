@@ -165,6 +165,7 @@ pub enum S {
     AllAppsNote,
     MakeUniversal,
     YourStyles,
+    Unnamed,
     MadeUniversal,
     MadeUniversalNote,
     Support,
@@ -192,7 +193,7 @@ pub enum S {
     BackupFailedNote,
 }
 
-const WORDS: [[&str; 2]; 186] = [
+const WORDS: [[&str; 2]; 187] = [
     ["Area", "منطقة"],
     ["Full screen", "الشاشة كاملة"],
     ["Whole page", "الصفحة كاملة"],
@@ -354,6 +355,7 @@ const WORDS: [[&str; 2]; 186] = [
     ["Give them all this style", "أعطها كلها هذا النمط"],
     ["Make it universal", "اجعله موحّدًا"],
     ["Your own styles", "أنماطك الخاصة"],
+    ["Unnamed", "بلا اسم"],
     ["One style everywhere", "نمط واحد في كل مكان"],
     ["Dockt, Kept and Typt now wear this style.", "صار Dockt وKept وTypt بهذا النمط."],
     ["Support Snipt", "ادعم Snipt"],

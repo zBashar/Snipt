@@ -174,6 +174,11 @@ fn wheel_picture(side: i32) -> Image {
 static WIDGET: Ui<Option<Box<Widget>>> = Ui::new(None);
 static LEFT_AT: Ui<u64> = Ui::new(0); // when the user last clicked away from it
 
+/// The name of a style. One that Dockt handed over before it was saved there has none yet.
+fn called(name: &str) -> &str {
+    if name.trim().is_empty() { l(S::Unnamed) } else { name }
+}
+
 impl Widget {
     pub fn new(screen: Screen) -> Widget {
         Widget {
@@ -654,7 +659,7 @@ impl Widget {
             self.toggle(a, starts_with_windows(), START_UP);
             // The style has a page of its own
             let own = crate::style::own().clone();
-            let name = format!("{}  {}", own.style().name, if arabic { "\u{2039}" } else { "\u{203A}" });
+            let name = format!("{}  {}", called(own.style().name), if arabic { "\u{2039}" } else { "\u{203A}" });
             let wide = self.px(96.0).max(measure(&name, rules::LABEL * scale, Face::Ui).w + self.px(24.0));
             let a = self.row(&mut y, S::Style, Some(l(if own.follow { S::StyleShared } else { S::StyleOwn })), NONE, wide);
             self.button(bx(a.right - wide, a.top, wide, a.h()), &name, STYLE_PAGE, false, Face::Ui);
@@ -845,7 +850,7 @@ impl Widget {
         self.back.block_round(&mark, 0xFF000000 | t.accent_edge, small);
         self.back.block_round(&mark.grow(-1), 0xFF000000 | t.accent, (small - 1.0).max(0.0));
         let ink = if style.shape == Shape::Aero { solid(t.text, t.sheet) } else { solid(t.text, t.under()) };
-        let name = if style.capitals { style.name.to_uppercase() } else { style.name.to_string() } + if chosen { " \u{2713}" } else { "" };
+        let name = if style.capitals { called(style.name).to_uppercase() } else { called(style.name).to_string() } + if chosen { " \u{2713}" } else { "" };
         let words = self.flip(rect(r.left + self.px(12.0), r.top + if style.shape == Shape::Mac { self.px(8.0) } else { 0 }, r.right - self.px(28.0), r.bottom));
         self.back.write(&name, &words, if style.mono { 11.5 } else { 13.0 } * self.scale, ink, if settings().arabic { Align::Right } else { Align::Left }, if style.mono { Face::Mono } else { Face::Ui }, false);
         self.zones.push((at, id));
