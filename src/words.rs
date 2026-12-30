@@ -177,9 +177,22 @@ pub enum S {
     AsWindows,
     Light,
     Dark,
+    Backup,
+    BackupNote,
+    BackupSave,
+    BackupBring,
+    BackupReset,
+    AgainBring,
+    AgainReset,
+    BackupSaved,
+    BackupSavedNote,
+    BackupNone,
+    BackupNoneNote,
+    BackupFailed,
+    BackupFailedNote,
 }
 
-const WORDS: [[&str; 2]; 173] = [
+const WORDS: [[&str; 2]; 186] = [
     ["Area", "منطقة"],
     ["Full screen", "الشاشة كاملة"],
     ["Whole page", "الصفحة كاملة"],
@@ -353,6 +366,19 @@ const WORDS: [[&str; 2]; 173] = [
     ["As Windows", "مثل Windows"],
     ["Light", "فاتح"],
     ["Dark", "داكن"],
+    ["Settings backup", "النسخ الاحتياطي"],
+    ["A file in Documents", "ملف في المستندات"],
+    ["Save", "حفظ"],
+    ["Restore", "استعادة"],
+    ["Reset", "إعادة ضبط"],
+    ["Press Restore again", "اضغط «استعادة» مرة أخرى"],
+    ["Press Reset again", "اضغط «إعادة ضبط» مرة أخرى"],
+    ["Backup saved", "حُفظت النسخة الاحتياطية"],
+    ["It is in Documents.", "تجدها في المستندات."],
+    ["No backup found", "لا توجد نسخة احتياطية"],
+    ["Save one first, or put it in Documents.", "احفظ نسخة أولاً، أو ضعها في المستندات."],
+    ["Nothing was changed", "لم يتغيّر شيء"],
+    ["The backup could not be read or saved.", "تعذّرت قراءة النسخة الاحتياطية أو حفظها."],
 ];
 
 pub fn l(id: S) -> &'static str {

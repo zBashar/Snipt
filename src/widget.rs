@@ -61,9 +61,13 @@ pub const OWN_COLOUR: i32 = 60;
 pub const SHADE_FIRST: i32 = 61;
 /// The style from before the last choice.
 pub const UNDO: i32 = 64;
+/// The settings: kept in a file, brought back, or as in the beginning. The last two want a second press.
+pub const BACKUP_SAVE: i32 = 65;
+pub const BACKUP_BRING: i32 = 66;
+pub const BACKUP_RESET: i32 = 67;
 /// The styles someone made.
-pub const MADE_FIRST: i32 = 65;
-const IDS: usize = 65 + crate::style::MADE;
+pub const MADE_FIRST: i32 = 68;
+const IDS: usize = 68 + crate::style::MADE;
 /// The timer that looks behind the menu again.
 const GLASS_TIMER: usize = 7;
 
@@ -91,7 +95,7 @@ const HELP: f32 = 40.0;
 const DELAY: f32 = 48.0;
 const ROW: f32 = 44.0;
 const FOOTER: f32 = 42.0;
-const ROWS: i32 = 13;
+const ROWS: i32 = 14;
 const DISC: f32 = 124.0;
 pub const DONATE_LINK: &str = "https://github.com/sponsors/zBashar";
 const CLOSED: f32 = HEADER + 2.0 * TILE + VIDEO_ROW + HELP + DELAY;
@@ -104,6 +108,8 @@ pub struct Widget {
     pub open: bool,
     /// The settings show the page of the styles.
     pub styles: bool,
+    /// Which button waits for its second press.
+    sure: i32,
     /// The wheel as it was drawn last: its size, how light it is, the picture.
     disc: Option<(i32, Image)>,
     /// Where on the wheel the colour was taken: a black one alone no longer says which colour it came from.
@@ -176,6 +182,7 @@ impl Widget {
             scale: 1.0,
             open: false,
             styles: false,
+            sure: NONE,
             disc: None,
             spot: (0.0, 0.0, 1.0),
             beside: false,
@@ -651,6 +658,17 @@ impl Widget {
             let wide = self.px(96.0).max(measure(&name, rules::LABEL * scale, Face::Ui).w + self.px(24.0));
             let a = self.row(&mut y, S::Style, Some(l(if own.follow { S::StyleShared } else { S::StyleOwn })), NONE, wide);
             self.button(bx(a.right - wide, a.top, wide, a.h()), &name, STYLE_PAGE, false, Face::Ui);
+            let note = match self.sure { BACKUP_BRING => S::AgainBring, BACKUP_RESET => S::AgainReset, _ => S::BackupNote };
+            let three = [(S::BackupSave, BACKUP_SAVE), (S::BackupBring, BACKUP_BRING), (S::BackupReset, BACKUP_RESET)].map(|(word, id)| (l(word), id, measure(l(word), rules::LABEL * scale, Face::Ui).w + self.px(16.0)));
+            let all = three.iter().map(|t| t.2 - 1).sum::<i32>() + 1;
+            let a = self.row(&mut y, S::Backup, Some(l(note)), NONE, all);
+            self.track(bx(a.right - all, a.top, all, a.h()));
+            let mut x = a.right - all;
+            for (word, id, wide) in three {
+                self.button(bx(x, a.top, wide, a.h()), word, id, self.sure == id, Face::Ui);
+                x += wide - 1;
+            }
+            self.tracked = false;
             // quiet: one row at the very end, nothing that pops up or reminds
             let donate = measure(l(S::Donate), 12.5 * scale, Face::Ui).w + self.px(12.0 + 16.0 + 6.0 + 12.0);
             let a = self.row(&mut y, S::Support, Some(l(S::SupportNote)), NONE, donate);
@@ -1032,6 +1050,7 @@ impl Widget {
             return;
         }
         let s = settings();
+        let sure = std::mem::replace(&mut self.sure, NONE) == id;
         match id {
             CLOSE => return dismiss_widget(),
             LINES_FIRST => s.video_lines = 1080,
@@ -1132,6 +1151,28 @@ impl Widget {
                 crate::style::universal();
                 settings().save();
                 crate::popups::show_toast_of(crate::popups::ToastKind::Done, l(S::MadeUniversal), l(S::MadeUniversalNote));
+                return self.refresh();
+            }
+            BACKUP_SAVE => {
+                let (kind, title, text) = if crate::backup::save() { (crate::popups::ToastKind::Done, S::BackupSaved, S::BackupSavedNote) } else { (crate::popups::ToastKind::Problem, S::BackupFailed, S::BackupFailedNote) };
+                crate::popups::show_toast_of(kind, l(title), l(text));
+                return self.refresh();
+            }
+            BACKUP_BRING | BACKUP_RESET => {
+                let from = crate::backup::newest();
+                if id == BACKUP_BRING && from.is_none() {
+                    crate::popups::show_toast_of(crate::popups::ToastKind::Problem, l(S::BackupNone), l(S::BackupNoneNote));
+                    return self.refresh();
+                }
+                if !sure {
+                    self.sure = id;
+                    return self.refresh();
+                }
+                if if id == BACKUP_RESET { crate::backup::reset() } else { from.is_some_and(|f| crate::backup::bring(&f)) } {
+                    app::cancel_capture();
+                    return app::run(Command::Restart, 0);
+                }
+                crate::popups::show_toast_of(crate::popups::ToastKind::Problem, l(S::BackupFailed), l(S::BackupFailedNote));
                 return self.refresh();
             }
             DONATE => {

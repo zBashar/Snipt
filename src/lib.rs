@@ -4,6 +4,7 @@
 pub mod anim;
 pub mod app;
 pub mod backdrop;
+pub mod backup;
 pub mod base;
 pub mod capture;
 pub mod drag;
