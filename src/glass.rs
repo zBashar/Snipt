@@ -178,7 +178,7 @@ pub fn seen(area: Rect) -> Option<ImageRef> {
 /// A number that changes when the picture does: enough to tell whether the glass has to be made again.
 pub fn mark(seen: &Image) -> u64 {
     let look = crate::style::look();
-    let mut sum = 0xcbf29ce484222325u64 ^ settings().dark as u64 ^ (look.back as u64) << 4 ^ (look.pane.rgb as u64) << 8 ^ (look.pane.a.to_bits() as u64) << 32;
+    let mut sum = 0xcbf29ce484222325u64 ^ settings().dark as u64 ^ (look.back as u64) << 4 ^ (look.pane.rgb as u64) << 8 ^ (look.pane.a.to_bits() as u64) << 32 ^ (look.blur as u64) << 24 ^ (crate::style::shape().grain.to_bits() as u64) << 16;
     for p in seen.px.iter().step_by(7) {
         sum = (sum ^ *p as u64).wrapping_mul(0x100000001b3);
     }
@@ -296,7 +296,7 @@ pub fn frost(seen: &Image, scale: f32) -> Image {
         }
     }
     // three passes each way come close to the soft blur of a lens; about 48 pixels of the screen in all
-    let reach = (crate::kit::blur(look.back).max(0) as usize).div_ceil(7);
+    let reach = (look.blur.max(0) as usize).div_ceil(7);
     let mut other = vec![[0u16; 3]; sw * sh];
     for _ in 0..3 {
         blur_rows(&small, &mut other, sw, sh, reach.min(sw));

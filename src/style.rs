@@ -2,7 +2,7 @@
 //! in all of them), and goes with the one they share until someone chooses a style in Snipt itself.
 
 use crate::base::*;
-use crate::kit::{self, Own, Shape, Tints};
+use crate::kit::{self, Made, Own, Shape, Tints};
 use crate::settings::settings;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RegGetValueW};
@@ -70,9 +70,9 @@ pub fn restyle() {
 
 /// Every colour and size of the style as it is drawn now.
 pub fn look() -> Tints {
-    static LAST: Ui<Option<((String, Option<u32>, bool, bool), Tints)>> = Ui::new(None);
+    static LAST: Ui<Option<((String, Option<u32>, bool, bool, Option<Made>), Tints)>> = Ui::new(None);
     let s = settings();
-    let key = (own().look.clone(), own().colour, s.dark, crate::glass::allowed());
+    let key = (own().look.clone(), own().colour, s.dark, crate::glass::allowed(), own().made.clone());
     if let Some((had, tints)) = LAST.get() {
         if *had == key {
             return *tints;
@@ -85,11 +85,40 @@ pub fn look() -> Tints {
     tints
 }
 
-/// How another style would look here, for choosing: with the same colour, light or dark.
-pub fn look_of(name: &str) -> Tints {
-    let w = windows();
-    kit::tints(&Own { look: name.into(), dark: Some(settings().dark), ..own().clone() }, w.dark, w.accent, true)
+/// One of the eight as it would be here, for choosing: with the same colour, light or dark.
+pub fn one_of(name: &str) -> Own {
+    Own { look: name.into(), dark: Some(settings().dark), made: None, ..own().clone() }
 }
+
+/// The colours of another style, for a small picture of it.
+pub fn look_of(own: &Own) -> Tints {
+    let w = windows();
+    kit::tints(own, w.dark, w.accent, true)
+}
+
+/// The styles someone made, as many as the page has room for; the one that is worn is always among them.
+pub fn made() -> &'static [Made] {
+    static ALL: Ui<(u64, Option<Made>, Vec<Made>)> = Ui::new((0, None, Vec::new()));
+    let changed = kit::own_file().and_then(|f| std::fs::metadata(f).ok()).and_then(|m| m.modified().ok());
+    let stamp = changed.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(1, |d| d.as_nanos() as u64 | 2);
+    let worn = own().worn();
+    let all = ALL.get();
+    if all.0 != stamp || all.1.as_ref() != worn {
+        let mut list = kit::saved();
+        if let Some(worn) = worn.filter(|w| !list.iter().any(|m| m.name == w.name)) {
+            list.push(worn.clone());
+        }
+        let at = worn.and_then(|w| list.iter().position(|m| m.name == w.name)).unwrap_or(0);
+        if at >= MADE {
+            list.swap(at, MADE - 1);
+        }
+        list.truncate(MADE);
+        *all = (stamp, worn.cloned(), list);
+    }
+    &all.2
+}
+/// So many styles of one's own the page shows.
+pub const MADE: usize = 8;
 
 /// The style itself: its corners, letters and motion.
 pub fn shape() -> &'static kit::Style {
@@ -130,9 +159,9 @@ pub fn follow() -> bool {
     true
 }
 
-fn remember() {
+fn remember(was: Own) {
     let all = BEFORE.get();
-    all.push(own().clone());
+    all.push(was);
     if all.len() > 20 {
         all.remove(0);
     }
@@ -140,21 +169,37 @@ fn remember() {
 
 /// A style chosen in Snipt itself.
 pub fn choose(look: &str, colour: Option<u32>, dark: Option<bool>) {
+    change(|own| own.chose(look, colour, dark, false));
+}
+
+/// One that someone made.
+pub fn choose_made(made: &Made) {
+    change(|own| own.chose_made(made, false));
+}
+
+/// Another colour, or light or dark, for the style that is worn.
+pub fn tune(colour: Option<u32>, dark: Option<bool>) {
+    change(|own| own.tuned(colour, dark, false));
+}
+
+fn change(how: impl FnOnce(&mut Own)) {
     *PULLING.get() = false;
-    if (own().look.as_str(), own().colour, own().dark) != (look, colour, dark) {
-        remember();
+    let was = own().clone();
+    how(own());
+    let now = own();
+    if (&was.look, was.colour, was.dark, &was.made) != (&now.look, now.colour, now.dark, &now.made) {
+        remember(was);
     }
-    own().chose(look, colour, dark, false);
     restyle();
 }
 
 /// The colour while it is pulled over the wheel.
 pub fn pull(colour: u32) {
     if !std::mem::replace(PULLING.get(), true) {
-        remember();
+        remember(own().clone());
     }
-    let was = own().clone();
-    own().chose(&was.look, Some(colour), was.dark, false);
+    let dark = own().dark;
+    own().tuned(Some(colour), dark, false);
     restyle();
 }
 

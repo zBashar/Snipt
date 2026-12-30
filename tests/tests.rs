@@ -1025,6 +1025,44 @@ fn test_looks() {
             style::undo();
             check!(*style::own() == start);
         }
+        {
+            // Styles someone made: worn as a whole, offered beside the eight, kept when only the colour changes
+            use snipt::{kit::{self, Made}, style};
+            let folder = std::env::temp_dir().join(format!("snipt-own-{}", std::process::id()));
+            unsafe { std::env::set_var("KASHKOOL_STYLE", &folder) };
+            let made = [
+                Made { name: "Night sea".into(), base: "Frosted".into(), colour: Some(0x2EC4B6), dark: Some(true), ground: Some(0x0B2A3C), clear: Some(0.5), round: Some(14.), line: Some(1.), ..Made::default() },
+                Made { name: "Rose paper".into(), base: "Kashkool".into(), colour: Some(0xC2476A), dark: Some(false), ground: Some(0xFBE9E7), round: Some(10.), mono: Some(true), ..Made::default() },
+                Made { name: "\u{644}\u{64A}\u{644}".into(), base: "Windows".into(), colour: Some(0xF2B134), dark: Some(true), ground: Some(0x241A35), clear: Some(0.6), text: Some(0xF4E9FF), ..Made::default() },
+            ];
+            check!(made.iter().all(kit::save));
+            for (i, one) in made.iter().enumerate() {
+                style::choose_made(one);
+                let mut menu = new_menu();
+                (menu.open, menu.styles) = (true, true);
+                menu.take_glass();
+                menu.render();
+                shot(&menu.back, &format!("own-{i}"));
+                for id in snipt::widget::MADE_FIRST..snipt::widget::MADE_FIRST + 3 {
+                    check!(menu.zones.iter().any(|z| z.1 == id && z.0.left >= 0 && z.0.right <= menu.back.w && z.0.bottom <= menu.back.h));
+                }
+                check!(style::shape().name == one.name && style::look().accent == one.colour.unwrap());
+                style::tune(Some(0x3366FF), one.dark);
+                check!(style::own().worn().is_some() && style::look().accent == 0x3366FF);
+                style::undo();
+                check!(style::look().accent == one.colour.unwrap());
+                (menu.open, menu.styles) = (true, false);
+                menu.render();
+                shot(&menu.back, &format!("own-menu-{i}"));
+            }
+            style::choose("Mac", None, Some(false));
+            check!(style::own().worn().is_none() && style::made().len() == 3);
+            style::undo();
+            check!(style::own().worn().is_some());
+            _ = std::fs::remove_dir_all(&folder);
+            unsafe { std::env::remove_var("KASHKOOL_STYLE") };
+            *style::own() = kit::Own { look: "Windows".into(), dark: Some(false), ..kit::Own::default() };
+        }
         // Liquid glass over a dark page, a white one, a crowd of tiles, and half white, half black
         for (kind, name) in [(1, "dark"), (2, "bright"), (3, "busy"), (4, "half")] {
             snipt::glass::PRETEND.store(kind, std::sync::atomic::Ordering::Relaxed);

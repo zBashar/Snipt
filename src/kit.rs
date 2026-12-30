@@ -12,6 +12,8 @@
 //!   by every program, also by one that had a style of its own, and that one follows again from then on.
 //! - Without the file (Dockt is not there, nothing was made universal) a program keeps its own style, which
 //!   starts as the same one Dockt starts with.
+//! - A style someone made (`Made`) travels as one of the eight, its base, and beside it only what is different.
+//!   A program that knows nothing of made styles reads the base and its colour, and wears that.
 #![allow(dead_code)]
 
 use crate::colour;
@@ -79,6 +81,7 @@ pub struct Shadow {
 
 /// One style: its name, its shape, and what its grounds are made of: 1 solid, 3 the glass of Windows 7,
 /// 4 frosted glass, 5 clear, 8 liquid glass (`lens.rs`).
+#[derive(Clone, Copy)]
 pub struct Style {
     pub name: &'static str,
     pub shape: Shape,
@@ -222,6 +225,197 @@ fn before(value: &str) -> Option<u32> {
     TONES_BEFORE.get(value.parse::<usize>().ok()?).copied().filter(|c| *c > 0)
 }
 
+/// A style someone made: one of the eight as its base, which says how things are drawn, and what is different from it.
+/// None: as the base has it. Sizes and places of a dock or a notch are not part of a style.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Made {
+    pub name: String,
+    /// A name in `STYLES`.
+    pub base: String,
+    /// What is chosen with the style: `Own::colour` and `Own::dark`.
+    pub colour: Option<u32>,
+    pub dark: Option<bool>,
+    /// The colour of the panels. The words turn black or white by themselves. Where light or dark is chosen the other
+    /// way, the same hue is taken in its light or its dark.
+    pub ground: Option<u32>,
+    /// The colour of the words, made lighter or darker as far as it takes to read them.
+    pub text: Option<u32>,
+    pub line_colour: Option<u32>,
+    /// A second colour beside the accent, for a running dot or the end of a gradient.
+    pub second: Option<u32>,
+    /// The words keep the chosen colour also where it does not read.
+    pub free_text: Option<bool>,
+    /// How much is seen through the panels, 0 (solid) to 1. The words get more ground under them where they need it.
+    pub clear: Option<f32>,
+    /// How far what is behind is blurred, in pixels of the screen each way (Aero and frosted glass).
+    pub blur: Option<f32>,
+    pub grain: Option<f32>,
+    /// The shine on bars and buttons, 0 to 1.
+    pub shine: Option<f32>,
+    /// The corners of a panel, in units. Rows and tiles follow in proportion.
+    pub round: Option<f32>,
+    /// How thick the line around a panel is, in units.
+    pub line: Option<f32>,
+    /// How strong the shadow is, and how fast everything moves: 1 is as the base has it.
+    pub shadow: Option<f32>,
+    pub speed: Option<f32>,
+    /// Light around a panel in the accent colour, 0 to 1.
+    pub glow: Option<f32>,
+    pub mono: Option<bool>,
+    pub capitals: Option<bool>,
+    pub bold: Option<bool>,
+}
+
+/// The least and the most of every number, in the order of `Made::numbers`.
+pub const LIMITS: [(&str, f32, f32); 9] = [("clear", 0., 1.), ("blur", 0., 60.), ("grain", 0., 1.), ("shine", 0., 1.), ("round", 0., 40.), ("line", 0., 4.), ("shadow", 0., 2.), ("speed", 0.5, 2.), ("glow", 0., 1.)];
+
+impl Made {
+    fn numbers(&mut self) -> [&mut Option<f32>; 9] {
+        [&mut self.clear, &mut self.blur, &mut self.grain, &mut self.shine, &mut self.round, &mut self.line, &mut self.shadow, &mut self.speed, &mut self.glow]
+    }
+    fn colours(&mut self) -> [(&'static str, &mut Option<u32>); 5] {
+        [("colour", &mut self.colour), ("ground", &mut self.ground), ("text", &mut self.text), ("line_colour", &mut self.line_colour), ("second", &mut self.second)]
+    }
+    fn switches(&mut self) -> [(&'static str, &mut Option<bool>); 5] {
+        [("dark", &mut self.dark), ("mono", &mut self.mono), ("capitals", &mut self.capitals), ("bold", &mut self.bold), ("free_text", &mut self.free_text)]
+    }
+
+    /// One line of plain letters: `name=Night sea;base=Frosted;ground=0B2A3C;clear=0.35`. What is not one of Rust's
+    /// plain letters or digits in the name is written as its number, so that every settings file keeps it.
+    pub fn line(&self) -> String {
+        let mut m = self.clone();
+        let name: String = m.name.trim().chars().take(40).map(|c| if c.is_ascii_alphanumeric() || " -_".contains(c) { c.to_string() } else { format!("~{:X}.", c as u32) }).collect();
+        let mut out = format!("name={name};base={}", m.base);
+        for (key, c) in m.colours() {
+            if let Some(c) = c {
+                out += &format!(";{key}={c:06X}");
+            }
+        }
+        for (key, on) in m.switches() {
+            if let Some(on) = on {
+                out += &format!(";{key}={}", *on as u8);
+            }
+        }
+        for (n, (key, ..)) in m.numbers().into_iter().zip(LIMITS) {
+            if let Some(n) = n {
+                out += &format!(";{key}={}", (*n * 100.).round() / 100.);
+            }
+        }
+        out
+    }
+
+    /// The way back. None where there is no base this program knows. What it does not know is left out.
+    pub fn read(line: &str) -> Option<Made> {
+        let mut m = Made::default();
+        for part in line.trim().split(';') {
+            let Some((key, value)) = part.split_once('=') else { continue };
+            let (key, value) = (key.trim(), value.trim());
+            match key {
+                "name" => {
+                    let mut rest = value;
+                    while let Some((plain, after)) = rest.split_once('~') {
+                        m.name += plain;
+                        let (number, after) = after.split_once('.')?;
+                        m.name.extend(u32::from_str_radix(number, 16).ok().and_then(char::from_u32).filter(|c| !c.is_control()));
+                        rest = after;
+                    }
+                    m.name += rest;
+                }
+                "base" => m.base = STYLES[find(value)?.0].name.into(),
+                _ => {}
+            }
+            for (name, c) in m.colours() {
+                if name == key {
+                    *c = hex(value);
+                }
+            }
+            for (name, on) in m.switches() {
+                if name == key {
+                    *on = match value { "1" => Some(true), "0" => Some(false), _ => None };
+                }
+            }
+            for (n, (name, least, most)) in m.numbers().into_iter().zip(LIMITS) {
+                if name == key {
+                    *n = value.parse::<f32>().ok().filter(|v| v.is_finite()).map(|v| v.clamp(least, most));
+                }
+            }
+        }
+        (!m.base.is_empty()).then_some(m)
+    }
+
+    /// Everything about the base that is another here: corners, line, shadow, letters, motion, and what it is made of.
+    fn style(&self) -> Style {
+        let mut s = STYLES[find(&self.base).map_or(0, |f| f.0)];
+        if let Some(clear) = self.clear {
+            s.back = if clear <= 0. { 1 } else if s.back == 1 { 4 } else { s.back };
+        }
+        if let Some(round) = self.round {
+            let [panel, row, tile] = s.corners;
+            let by = if panel > 0. { round / panel } else { 0. };
+            s.corners = if panel > 0. { [round, row * by, tile * by] } else { [round, round / 2., round / 2.] };
+        }
+        s.edge = self.line.unwrap_or(s.edge);
+        if let Some(much) = self.shadow {
+            if s.shadow.a <= 0. {
+                s.shadow = shadow(0., 12., 32., 0.3);
+            }
+            s.shadow.a = (s.shadow.a * much).min(1.);
+        }
+        s.mono = self.mono.unwrap_or(s.mono);
+        s.capitals = self.capitals.unwrap_or(s.capitals);
+        s.weights = match self.bold { None => s.weights, Some(true) => [600, 800], Some(false) => [400, 600] };
+        s.grain = self.grain.unwrap_or(s.grain);
+        if let Some(speed) = self.speed {
+            s.motion.open = (s.motion.open as f32 / speed) as u16;
+            s.motion.close = (s.motion.close as f32 / speed) as u16;
+        }
+        s
+    }
+
+    /// The same as something that stays for as long as the program runs, as the eight do. Each is made once.
+    fn kept(&self) -> &'static Style {
+        static ALL: std::sync::Mutex<Vec<(String, &'static Style)>> = std::sync::Mutex::new(Vec::new());
+        let line = self.line();
+        let mut all = ALL.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, had)) = all.iter().rev().find(|a| a.0 == line) {
+            return had;
+        }
+        let name: &'static str = Box::leak(self.name.clone().into_boxed_str());
+        let made: &'static Style = Box::leak(Box::new(Style { name, ..self.style() }));
+        if all.len() > 200 {
+            all.drain(..100);
+        }
+        all.push((line, made));
+        made
+    }
+}
+
+/// The styles someone made and saved, one line each, for every program to offer: `own.txt` beside the shared style.
+pub fn own_file() -> Option<PathBuf> {
+    Some(folder()?.join("own.txt"))
+}
+pub fn saved() -> Vec<Made> {
+    let text = own_file().and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
+    text.lines().filter_map(Made::read).filter(|m| !m.name.is_empty()).collect()
+}
+/// Keeps it under its name, in the place of one that has the same name.
+pub fn save(made: &Made) -> bool {
+    let mut all = saved();
+    match all.iter_mut().find(|m| m.name == made.name) {
+        Some(had) => *had = made.clone(),
+        None => all.push(made.clone()),
+    }
+    write_saved(&all)
+}
+pub fn forget(name: &str) -> bool {
+    let all: Vec<Made> = saved().into_iter().filter(|m| m.name != name).collect();
+    write_saved(&all)
+}
+fn write_saved(all: &[Made]) -> bool {
+    let Some(file) = own_file() else { return false };
+    put(&file, &all.iter().map(|m| m.line() + "\r\n").collect::<String>())
+}
+
 /// What one program has chosen, and whether it goes with the others.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Own {
@@ -235,16 +429,18 @@ pub struct Own {
     pub follow: bool,
     /// The last stamp of the shared style this program took.
     pub seen: u64,
+    /// The style someone made that is worn, where `look` is its base.
+    pub made: Option<Made>,
 }
 
 impl Default for Own {
     fn default() -> Self {
-        Own { look: START.into(), colour: None, dark: None, follow: true, seen: 0 }
+        Own { look: START.into(), colour: None, dark: None, follow: true, seen: 0, made: None }
     }
 }
 
 impl Own {
-    /// From the lines of a settings file: `kit_style=`, `kit_style_colour=`, `kit_style_dark=`, `kit_style_follow=`, `kit_style_seen=`.
+    /// From the lines of a settings file: `kit_style=`, `kit_style_colour=`, `kit_style_dark=`, `kit_style_follow=`, `kit_style_seen=`, `kit_style_made=`.
     /// Returns whether the line was one of them.
     pub fn line(&mut self, key: &str, value: &str) -> bool {
         let value = value.trim();
@@ -262,6 +458,7 @@ impl Own {
             "kit_style_tone" => self.colour = before(value).or(self.colour),
             "kit_style_dark" => self.dark = match value { "1" => Some(true), "0" => Some(false), _ => self.dark },
             "kit_style_follow" => self.follow = value != "0",
+            "kit_style_made" => self.made = Made::read(value),
             "kit_style_seen" => self.seen = value.parse().unwrap_or(0),
             _ => return false,
         }
@@ -271,20 +468,43 @@ impl Own {
     /// The same lines, to save.
     pub fn lines(&self) -> String {
         let dark = match self.dark { Some(true) => "1", Some(false) => "0", None => "" };
-        format!("kit_style={}\r\nkit_style_colour={}\r\nkit_style_dark={dark}\r\nkit_style_follow={}\r\nkit_style_seen={}\r\n", self.look, written_hex(self.colour), self.follow as u8, self.seen)
+        format!("kit_style={}\r\nkit_style_colour={}\r\nkit_style_dark={dark}\r\nkit_style_follow={}\r\nkit_style_seen={}\r\nkit_style_made={}\r\n", self.look, written_hex(self.colour), self.follow as u8, self.seen, self.worn().map_or(String::new(), |m| m.line()))
     }
 
+    /// The style someone made, where it belongs to the base that is worn.
+    pub fn worn(&self) -> Option<&Made> {
+        self.made.as_ref().filter(|m| m.base == self.look)
+    }
+
+    /// The style with its corners, letters and motion, also where someone made it. Its name is then the made one's.
     pub fn style(&self) -> &'static Style {
+        if let Some(made) = self.worn() {
+            return made.kept();
+        }
         &STYLES[find(&self.look).map_or(0, |f| f.0)]
     }
 
     /// Someone chose a style in this program itself: it keeps it, whatever the others do, until one of them is
     /// made universal. Dockt is the standard, so its choice is also told to the others (`dockt`).
     pub fn chose(&mut self, look: &str, colour: Option<u32>, dark: Option<bool>, dockt: bool) {
-        (self.look, self.colour, self.dark) = (STYLES[find(look).map_or(0, |f| f.0)].name.into(), colour, dark);
+        self.wear(look, colour, dark, None, dockt);
+    }
+
+    /// The same for a style someone made.
+    pub fn chose_made(&mut self, made: &Made, dockt: bool) {
+        self.wear(&made.base, made.colour, made.dark, Some(made.clone()), dockt);
+    }
+
+    /// Another colour, or light or dark, for the style that is worn: one that someone made stays.
+    pub fn tuned(&mut self, colour: Option<u32>, dark: Option<bool>, dockt: bool) {
+        self.wear(&self.look.clone(), colour, dark, self.worn().cloned(), dockt);
+    }
+
+    fn wear(&mut self, look: &str, colour: Option<u32>, dark: Option<bool>, made: Option<Made>, dockt: bool) {
+        (self.look, self.colour, self.dark, self.made) = (STYLES[find(look).map_or(0, |f| f.0)].name.into(), colour, dark, made);
         if dockt {
             let stamp = Shared::read().map_or(0, |s| s.stamp);
-            Shared { look: self.look.clone(), colour, dark, stamp, by: "Dockt".into() }.write();
+            Shared { look: self.look.clone(), colour, dark, stamp, by: "Dockt".into(), made: self.made.clone() }.write();
             self.seen = stamp;
         } else {
             self.follow = false;
@@ -305,6 +525,7 @@ impl Own {
             self.look = STYLES[i].name.into();
             self.colour = shared.colour.or(Some(tone).filter(|t| *t > 0));
             self.dark = shared.dark.or(was_dark(&shared.look));
+            self.made = shared.made.filter(|m| m.base == self.look);
         }
         *self != before
     }
@@ -313,7 +534,7 @@ impl Own {
     pub fn universal(&mut self, by: &str) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let stamp = now.max(Shared::read().map_or(0, |s| s.stamp) + 1).max(self.seen + 1);
-        Shared { look: self.look.clone(), colour: self.colour, dark: self.dark, stamp, by: by.into() }.write();
+        Shared { look: self.look.clone(), colour: self.colour, dark: self.dark, stamp, by: by.into(), made: self.worn().cloned() }.write();
         self.follow = true;
         self.seen = stamp;
     }
@@ -329,6 +550,7 @@ pub struct Shared {
     pub stamp: u64,
     /// The program that wrote it.
     pub by: String,
+    pub made: Option<Made>,
 }
 
 /// The folder all the programs know. Only tests set `KASHKOOL_STYLE`, so that they never touch someone's own.
@@ -353,7 +575,7 @@ pub fn written() -> u64 {
 impl Shared {
     pub fn read() -> Option<Shared> {
         let text = std::fs::read_to_string(file()?).ok()?;
-        let mut s = Shared { look: String::new(), colour: None, dark: None, stamp: 0, by: String::new() };
+        let mut s = Shared { look: String::new(), colour: None, dark: None, stamp: 0, by: String::new(), made: None };
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else { continue };
             let value = value.trim();
@@ -364,6 +586,7 @@ impl Shared {
                 "dark" => s.dark = match value { "1" => Some(true), "0" => Some(false), _ => None },
                 "stamp" => s.stamp = value.parse().unwrap_or(0),
                 "by" => s.by = value.into(),
+                "made" => s.made = Made::read(value),
                 _ => {}
             }
         }
@@ -371,22 +594,25 @@ impl Shared {
         Some(s)
     }
 
-    /// Written beside and then put in place, so that nobody reads half a file.
     pub fn write(&self) -> bool {
-        let (Some(folder), Some(file)) = (folder(), file()) else { return false };
-        _ = std::fs::create_dir_all(&folder);
+        let Some(file) = file() else { return false };
         let dark = match self.dark { Some(true) => "1", Some(false) => "0", None => "" };
-        let text = format!("look={}\r\ncolour={}\r\ndark={dark}\r\nstamp={}\r\nby={}\r\n", self.look, written_hex(self.colour), self.stamp, self.by);
-        let beside = folder.join(format!("style-{}.tmp", std::process::id()));
-        if std::fs::write(&beside, text).is_err() {
-            return false;
-        }
-        let done = std::fs::rename(&beside, &file).is_ok();
-        if !done {
-            _ = std::fs::remove_file(&beside);
-        }
-        done
+        let made = self.made.as_ref().map_or(String::new(), |m| format!("made={}\r\n", m.line()));
+        put(&file, &format!("look={}\r\ncolour={}\r\ndark={dark}\r\nstamp={}\r\nby={}\r\n{made}", self.look, written_hex(self.colour), self.stamp, self.by))
     }
+}
+
+/// Written beside and then put in place, so that nobody reads half a file.
+fn put(file: &std::path::Path, text: &str) -> bool {
+    if let Some(folder) = file.parent() {
+        _ = std::fs::create_dir_all(folder);
+    }
+    let beside = file.with_extension(format!("{}.tmp", std::process::id()));
+    let done = std::fs::write(&beside, text).is_ok() && std::fs::rename(&beside, file).is_ok();
+    if !done {
+        _ = std::fs::remove_file(&beside);
+    }
+    done
 }
 
 /// A colour and how much of it: red, green, blue as 0xRRGGBB, and 0 to 1.
@@ -419,6 +645,13 @@ pub struct Tints {
     pub back: usize,
     /// The grounds show what is behind them.
     pub glass: bool,
+    /// How far what is behind the glass is blurred, in pixels of the screen each way. Liquid Glass has its own (`lens.rs`).
+    pub blur: i32,
+    /// The colour beside the accent (the accent itself where none was chosen), and the light around a panel, 0 to 1.
+    pub second: u32,
+    pub glow: f32,
+    /// Someone wants the words in a colour that may not read: nothing is done about it.
+    pub free: bool,
     /// How strong the shine on bars and buttons is. 0: none.
     pub gloss: f32,
     /// The solid colour of a window, and of a panel on it.
@@ -492,14 +725,14 @@ impl Tints {
     pub fn veil(&self, behind: u32) -> f32 {
         let reads = |much: f32| {
             let under = tint(self.pane.rgb, much).over(behind);
-            // the words also stand on what is lit under the mouse
-            let lit = self.hover.over(under);
-            contrast(self.dim.over(under), under) >= 4.6 && contrast(self.dim.over(lit), lit) >= 4.6
+            // the words also stand on what is lit under the mouse, and on a page that lets some of it through
+            let good = |on: u32| [on, self.hover.over(on)].iter().all(|on| contrast(self.dim.over(*on), *on) >= 4.6);
+            good(under) && (self.page.a <= 0. || self.page.a >= 1. || good(self.page.over(under)))
         };
-        if self.back == 5 || reads(self.pane.a) {
+        if self.free || self.back == 5 || reads(self.pane.a) {
             return self.pane.a;
         }
-        let (mut low, mut high) = (self.pane.a, 0.96);
+        let (mut low, mut high) = (self.pane.a, 1.);
         for _ in 0..10 {
             let half = (low + high) / 2.;
             if reads(half) { high = half } else { low = half }
@@ -564,6 +797,10 @@ pub fn tints(own: &Own, windows_dark: bool, windows_accent: (u32, u32), see_thro
         shape: style.shape,
         back: style.back,
         glass,
+        blur: if glass { blur(style.back) } else { 0 },
+        second: accent,
+        glow: 0.,
+        free: false,
         gloss: 0.,
         base,
         sheet,
@@ -712,13 +949,134 @@ pub fn tints(own: &Own, windows_dark: bool, windows_accent: (u32, u32), see_thro
             }
         }
     }
+    if let Some(made) = own.worn() {
+        wear(&mut t, made, glass);
+    }
     let grounds = [t.ground, t.under()];
     let smart = colour::smart(accent, &grounds);
     (t.on_accent, t.accent_edge, t.accent_text) = (smart.on, smart.edge, smart.text);
-    if t.shape == Shape::Linux {
+    if t.shape == Shape::Linux && own.worn().is_none_or(|m| m.line_colour.is_none()) {
         t.panel_line = tint(smart.edge, 1.);
     }
+    if own.worn().is_some() {
+        (t.danger, t.warn) = (colour::against(t.danger, &grounds, 4.5), colour::against(t.warn, &grounds, 4.5));
+    }
     t
+}
+
+/// The same hue as light or as dark as a panel of the other kind is.
+fn turned(ground: u32, dark: bool) -> u32 {
+    let (l, c, h) = colour::parts(ground);
+    colour::colour(if dark { (1. - l).clamp(0.14, 0.34) } else { (1. - l).clamp(0.88, 0.98) }, c * 0.6, h)
+}
+
+/// Puts what someone made of a style into its colours, and then sees to it that every word can still be read.
+fn wear(t: &mut Tints, m: &Made, glass: bool) {
+    let dark = t.dark;
+    let white = |a: f32| tint(0xFFFFFF, a);
+    if let Some(chosen) = m.ground {
+        let g = if (colour::on(chosen) == 0xFFFFFF) == dark { chosen } else { turned(chosen, dark) };
+        let lifted = white(if dark { 0.05 } else { 0.55 }).over(g);
+        t.base = tint(0, if dark { 0.2 } else { 0.06 }).over(g);
+        (t.sheet, t.ground, t.pane.rgb) = (g, g, g);
+        if t.page.a > 0. {
+            t.page.rgb = if t.shape == Shape::Kashkool { g } else { lifted };
+        }
+        match t.shape {
+            Shape::Mac => {
+                t.title = tint(white(if dark { 0.1 } else { 0.3 }).over(g), 1.);
+                t.on_title = colour::on(t.title.rgb);
+            }
+            Shape::Clear => (t.film.rgb, t.field.rgb, t.card.rgb) = (g, g, g),
+            Shape::Kashkool => (t.card, t.field, t.on_selected) = (t.page, t.page, g),
+            Shape::Aero => t.card = tint(lifted, 1.),
+            Shape::Linux => {
+                let ink = if dark { 0xFFFFFF } else { 0 };
+                (t.text, t.dim, t.faint, t.line) = (tint(ink, 0.92), tint(ink, 0.8), tint(ink, 0.6), tint(ink, 0.25));
+                (t.on_title, t.field_line) = (ink, t.line);
+            }
+            _ => {}
+        }
+    }
+    if let (Some(clear), true) = (m.clear, glass) {
+        if t.back == 5 {
+            let a = 1. - clear;
+            (t.film.a, t.card.a, t.field.a) = (a, a, a);
+        } else {
+            t.pane.a = 1. - clear;
+            if t.page.a > 0. {
+                t.page.a = 1. - 0.6 * clear;
+            }
+        }
+    }
+    if let (Some(far), true, false) = (m.blur, glass, t.back == 5 || t.back == 8) {
+        t.blur = far.round() as i32;
+    }
+    t.gloss = m.shine.unwrap_or(t.gloss);
+    (t.second, t.glow, t.free) = (m.second.unwrap_or(t.second), m.glow.unwrap_or(0.), m.free_text == Some(true));
+    if let Some(c) = m.line_colour {
+        (t.panel_line, t.line, t.field_line) = (tint(c, 1.), tint(c, 0.5), tint(c, 0.7));
+    } else if m.line.is_some_and(|l| l > 0.) && t.panel_line.a <= 0. {
+        t.panel_line = if dark { white(0.16) } else { tint(0, 0.2) };
+    }
+    if m.line == Some(0.) {
+        t.panel_line = tint(0, 0.);
+    }
+    if m.ground.is_none() && m.text.is_none() && m.clear.is_none() {
+        return;
+    }
+
+    // From here on nothing is a matter of taste: words that would not read are made to.
+    let grounds = [t.ground, t.under()];
+    if let Some(c) = m.text {
+        let c = if t.free { c } else { colour::against(c, &grounds, 5.) };
+        t.text = tint(c, 1.);
+        t.dim = tint(c, 0.84);
+        t.faint = tint(c, 0.6);
+        if t.title.a <= 0. {
+            t.on_title = c;
+        }
+    }
+    if t.free {
+        return;
+    }
+    let worst = |words: Tint, over: Tint| grounds.iter().map(|g| { let on = over.over(*g); contrast(words.over(on), on) }).fold(f32::MAX, f32::min);
+    let bare = tint(0, 0.);
+    for words in [&mut t.text, &mut t.dim] {
+        while words.a < 1. && worst(*words, bare) < 4.9 {
+            words.a = (words.a + 0.02).min(1.);
+        }
+    }
+    // What is laid on the ground to light it up goes the other way where it would take the words' contrast.
+    let other = if contrast(t.text.rgb, 0) > contrast(t.text.rgb, 0xFFFFFF) { 0 } else { 0xFFFFFF };
+    let dim = t.dim;
+    for light in [&mut t.hover, &mut t.press, &mut t.stripe, &mut t.card, &mut t.field] {
+        if light.a > 0. && light.a < 1. && worst(dim, *light) < 4.7 {
+            *light = tint(other, (light.a * 1.6).min(0.5));
+        }
+    }
+    if glass && t.back == 5 {
+        // the words lie on the film alone, over whatever is there
+        let reads = |a: f32| {
+            [0, 0xFFFFFF, t.film.rgb].iter().all(|b| {
+                let on = tint(t.film.rgb, a).over(*b);
+                [bare, t.hover, t.stripe].iter().all(|l| contrast(t.dim.over(l.over(on)), l.over(on)) >= 4.55)
+            })
+        };
+        let least = (0..=50).map(|n| n as f32 / 50.).find(|a| reads(*a)).unwrap_or(1.);
+        let a = t.film.a.max(least);
+        (t.film.a, t.card.a, t.field.a) = (a, a, a);
+    }
+    if t.selected.a < 1. {
+        // on glass there is no colour to spare: white or black
+        t.on_selected = if glass { 0xFFFFFF - other } else { t.text.rgb };
+        let words = tint(t.on_selected, 1.);
+        for light in [&mut t.selected, &mut t.selected_hover] {
+            if worst(words, *light) < 5.8 {
+                *light = tint(other, (light.a * 1.6).min(0.6));
+            }
+        }
+    }
 }
 
 /// How well `text` reads on `ground`, as the rule for the web counts it (4.5 to 1 or more for running text).
@@ -812,6 +1170,96 @@ mod tests {
         }
     }
 
+    fn some_made() -> Vec<Made> {
+        let grounds = [None, Some(0x0B2A3C), Some(0xF7E7D0), Some(0x808080), Some(0x6EE81C), Some(0x7A3CFF), Some(0), Some(0xFFFFFF), Some(0xC04040)];
+        let mut all = vec![];
+        for s in &STYLES {
+            for ground in grounds {
+                for text in [None, Some(0x808080), Some(0xFFD000), Some(0x102080)] {
+                    for clear in [None, Some(0.), Some(0.4), Some(1.)] {
+                        all.push(Made { name: "One".into(), base: s.name.into(), ground, text, clear, ..Made::default() });
+                    }
+                }
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn words_read_on_every_style_someone_makes() {
+        for made in some_made() {
+            for (dark, see) in [(false, false), (false, true), (true, false), (true, true)] {
+                let mut own = Own::default();
+                own.chose_made(&Made { dark: Some(dark), ..made.clone() }, false);
+                let t = tints(&own, !dark, (0x005FB8, 0x60CDFF), see);
+                assert_eq!(t.dark, dark);
+                let what = format!("{} dark {dark} see through {see}", made.line());
+                let mut lie = vec![t.ground, t.under()];
+                if t.glass {
+                    for behind in [0u32, 0xFFFFFF, 0x808080, 0xFF0000, 0x2244FF, 0xFFFF00] {
+                        let film = if t.back == 5 { t.film } else { tint(t.pane.rgb, t.veil(behind)) };
+                        let seen = film.over(behind);
+                        lie.push(seen);
+                        lie.push(t.page.over(seen));
+                    }
+                }
+                for ground in lie {
+                    for (name, over) in [("plain", tint(0, 0.)), ("hover", t.hover), ("stripe", t.stripe)] {
+                        let under = over.over(ground);
+                        for words in [t.text, t.dim] {
+                            let is = contrast(words.over(under), under);
+                            assert!(is >= 4.45, "{what}: {name} {words:?} on {under:06X} is {is:.2}");
+                        }
+                    }
+                    let chosen = t.selected.over(ground);
+                    let is = contrast(t.on_selected, chosen);
+                    assert!(is >= 4.45, "{what}: chosen {:06X} on {chosen:06X} is {is:.2}", t.on_selected);
+                }
+                assert!(contrast(t.accent_text, t.under()) >= 4.4 && contrast(t.danger, t.under()) >= 4.4, "{what}");
+                if t.title.a > 0. {
+                    assert!(contrast(t.on_title, t.title.over(t.sheet)) >= 4.5, "{what}: title");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_made_style_comes_back_as_it_went() {
+        let made = Made {
+            name: "\u{644}\u{64A}\u{644}; 1=2~.".into(),
+            base: "Frosted".into(),
+            colour: Some(0x12AB34),
+            dark: Some(true),
+            ground: Some(0x0B2A3C),
+            clear: Some(0.35),
+            blur: Some(40.),
+            round: Some(12.),
+            speed: Some(1.5),
+            mono: Some(false),
+            ..Made::default()
+        };
+        assert!(made.line().is_ascii() && made.line().len() < 400);
+        assert_eq!(Made::read(&made.line()), Some(made.clone()));
+        assert_eq!(Made::read("name=x;base=Nothing"), None);
+        assert_eq!(Made::read("name=x;base=Mac;round=900;clear=NaN;later=7").map(|m| (m.round, m.clear)), Some((Some(40.), None)));
+        let mut own = Own::default();
+        own.chose_made(&made, false);
+        let s = own.style();
+        assert_eq!((s.name, s.shape, s.corners, s.motion.open), (made.name.as_str(), Shape::Frosted, [12., 12. / 30. * 18., 8.], 240));
+        assert!(std::ptr::eq(s, own.style()));
+        own.tuned(Some(1), None, false);
+        assert_eq!(own.style().corners[0], 12.);
+        let odd = Made { base: "Mac".into(), ground: Some(0x202020), text: Some(0x303030), free_text: Some(true), second: Some(7), glow: Some(0.5), dark: Some(true), ..Made::default() };
+        own.chose_made(&odd, false);
+        let t = tints(&own, false, (0, 0), true);
+        assert_eq!((t.text.rgb, t.second, t.glow, t.sheet), (0x303030, 7, 0.5, 0x202020));
+        own.chose("Mac", None, None, false);
+        assert!(own.style().name == "Mac" && own.made.is_none());
+        // glass where the base is solid, and solid where the base is glass
+        let of = |base: &str, clear: f32| Made { base: base.into(), clear: Some(clear), ..Made::default() }.style().back;
+        assert_eq!([of("Mac", 0.5), of("Frosted", 0.), of("Liquid Glass", 0.5), of("Mac", 0.)], [4, 1, 8, 1]);
+    }
+
     #[test]
     fn grain_is_fine_and_even() {
         let all: Vec<i32> = (0..65536u32).map(|i| grain(i >> 8, i & 255, 0.5)).collect();
@@ -853,12 +1301,29 @@ mod tests {
         assert!(snipt.take() && kept.take());
         assert_eq!((snipt.look.as_str(), snipt.colour), ("Liquid Glass", Some(0)));
         // The lines of a settings file come back as they went.
-        let mut again = Own { look: String::new(), colour: None, dark: Some(true), follow: false, seen: 1 };
+        let mut again = Own { look: String::new(), colour: None, dark: Some(true), follow: false, seen: 1, made: None };
         for line in snipt.lines().lines() {
             let (k, v) = line.split_once('=').unwrap();
             assert!(again.line(k, v));
         }
         assert_eq!(again, snipt);
+        // A style someone made goes to all, and a program that does not know such styles reads its base.
+        let made = Made { name: "Night sea".into(), base: "Frosted".into(), ground: Some(0x0B2A3C), ..Made::default() };
+        assert!(save(&made) && save(&Made { round: Some(3.), ..made.clone() }) && save(&Made { name: "Two".into(), ..made.clone() }));
+        assert_eq!(saved().iter().map(|m| (m.name.as_str(), m.round)).collect::<Vec<_>>(), [("Night sea", Some(3.)), ("Two", None)]);
+        assert!(forget("Two") && saved().len() == 1);
+        dockt.chose_made(&made, true);
+        dockt.universal("Dockt");
+        assert!(kept.take() && snipt.take() && !kept.take());
+        assert_eq!((kept.worn(), snipt.style().name), (Some(&made), "Night sea"));
+        assert!(std::fs::read_to_string(file().unwrap()).unwrap().starts_with("look=Frosted\r\n"));
+        for line in snipt.lines().lines() {
+            let (k, v) = line.split_once('=').unwrap();
+            assert!(again.line(k, v));
+        }
+        assert_eq!(again, snipt);
+        dockt.chose("Mac", None, None, true);
+        assert!(kept.take() && kept.made.is_none() && kept.look == "Mac");
         // Old names and old numbers of colours move to what stands in for them.
         again.line("kit_style", "Ocean glass");
         assert_eq!((again.look.as_str(), again.colour), ("Frosted", Some(0x6CC4E8)));

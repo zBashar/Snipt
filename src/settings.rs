@@ -177,7 +177,7 @@ impl Settings {
         let on = |name: &str, fallback: bool| read_int(name, fallback as i32) != 0;
         self.arabic = on("arabic", unsafe { GetUserDefaultUILanguage() } & 0x3FF == 0x01); // LANG_ARABIC
         let own = crate::style::own();
-        for name in ["kit_style", "kit_style_tone", "kit_style_dark", "kit_style_follow", "kit_style_seen"] {
+        for name in ["kit_style", "kit_style_tone", "kit_style_dark", "kit_style_follow", "kit_style_seen", "kit_style_made"] {
             let value = read_text(name);
             if name != "kit_style" || !value.trim().is_empty() {
                 own.line(name, &value);

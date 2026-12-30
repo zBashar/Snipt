@@ -61,7 +61,9 @@ pub const OWN_COLOUR: i32 = 60;
 pub const SHADE_FIRST: i32 = 61;
 /// The style from before the last choice.
 pub const UNDO: i32 = 64;
-const IDS: usize = 65;
+/// The styles someone made.
+pub const MADE_FIRST: i32 = 65;
+const IDS: usize = 65 + crate::style::MADE;
 /// The timer that looks behind the menu again.
 const GLASS_TIMER: usize = 7;
 
@@ -691,9 +693,27 @@ impl Widget {
         let (card, high) = ((wide - 2 * edge - gap) / 2, self.px(46.0));
         for i in 0..crate::kit::STYLES.len() as i32 {
             let r = bx(edge + i % 2 * (card + gap), y + i / 2 * (high + gap), card, high);
-            self.style_card(r, i as usize, own.style().name == crate::kit::STYLES[i as usize].name);
+            let name = crate::kit::STYLES[i as usize].name;
+            self.style_card(r, STYLE_FIRST + i, &crate::style::one_of(name), own.worn().is_none() && own.look == name);
         }
         y += 4 * (high + gap) + self.px(4.0);
+
+        // and the ones someone made, in Dockt or taken from another program
+        let made = crate::style::made();
+        if !made.is_empty() {
+            let line = bx(0, y, wide, self.px(26.0));
+            self.back.film(&line, self.px(3.0));
+            self.back.say(l(S::YourStyles), &self.flip(bx(edge, y, wide - 2 * edge, self.px(22.0))), rules::LABEL * scale, colours().muted, start);
+            y += self.px(26.0);
+            for (i, one) in made.iter().enumerate() {
+                let i = i as i32;
+                let mut its = crate::kit::Own::default();
+                its.chose_made(one, false);
+                let chosen = own.worn().is_some_and(|w| w.name == one.name);
+                self.style_card(bx(edge + i % 2 * (card + gap), y + i / 2 * (high + gap), card, high), MADE_FIRST + i, &its, chosen);
+            }
+            y += (made.len() as i32 + 1) / 2 * (high + gap) + self.px(4.0);
+        }
 
         // the wheel, and beside it what goes with it
         let c = colours();
@@ -762,11 +782,10 @@ impl Widget {
     }
 
     /// One style, small: its ground, corners, line, letters and colour.
-    fn style_card(&mut self, r: Rect, which: usize, chosen: bool) {
+    fn style_card(&mut self, r: Rect, id: i32, own: &crate::kit::Own, chosen: bool) {
         use crate::kit::Shape;
-        let style = &crate::kit::STYLES[which];
-        let id = STYLE_FIRST + which as i32;
-        let t = crate::style::look_of(style.name);
+        let style = own.style();
+        let t = crate::style::look_of(own);
         let at = self.flip(r);
         let round = style.corners[0].min(15.0) * self.scale;
         let solid = |c: crate::kit::Tint, on: u32| 0xFF000000 | c.over(on);
@@ -780,7 +799,7 @@ impl Widget {
             let around = at.grow(self.px(3.0));
             self.back.block_round(&around, colours().accent_edge, if round > 0.0 { round + self.px(3.0) as f32 } else { 0.0 });
         }
-        let thick = (style.edge * self.scale).round().max(1.0);
+        let thick = (style.edge.min(4.0) * self.scale).round().max(1.0);
         self.back.block_round(&at, line, round);
         self.back.block_round(&at.grow(-(thick as i32)), anim::blend(ground, solid(t.hover, t.under()), lit), (round - thick).max(0.0));
         match style.shape {
@@ -1020,8 +1039,8 @@ impl Widget {
             START_LINK => set_shortcut(Place::StartMenu, !has_shortcut(Place::StartMenu)),
             DESKTOP_LINK => set_shortcut(Place::Desktop, !has_shortcut(Place::Desktop)),
             THEME => {
-                let own = crate::style::own().clone();
-                crate::style::choose(&own.look, own.colour, Some(!s.dark));
+                let own = crate::style::own();
+                crate::style::tune(own.colour, Some(!s.dark));
             }
             LANGUAGE => s.arabic = !s.arabic,
             GEAR => {
@@ -1093,11 +1112,15 @@ impl Widget {
             }
             OWN_COLOUR => {
                 let own = crate::style::own().clone();
-                crate::style::choose(&own.look, None, own.dark);
+                crate::style::tune(None, own.dark);
             }
             SHADE_FIRST..=63 => {
-                let own = crate::style::own().clone();
-                crate::style::choose(&own.look, own.colour, [None, Some(false), Some(true)][(id - SHADE_FIRST) as usize]);
+                let own = crate::style::own();
+                crate::style::tune(own.colour, [None, Some(false), Some(true)][(id - SHADE_FIRST) as usize]);
+            }
+            MADE_FIRST.. => {
+                let Some(made) = crate::style::made().get((id - MADE_FIRST) as usize).cloned() else { return };
+                crate::style::choose_made(&made);
             }
             UNDO => {
                 if crate::style::before().is_none() {

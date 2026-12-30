@@ -123,8 +123,8 @@ pub fn veils(t: &Tints) -> Vec<f32> {
         contrast(t.dim.over(under), under) >= 4.65
     };
     let exact = |v: u32| {
-        let (behind, mut low, mut high) = (v * 0x010101, t.pane.a, 0.94);
-        if reads(behind, low) {
+        let (behind, mut low, mut high) = (v * 0x010101, t.pane.a, 1.);
+        if t.free || reads(behind, low) {
             return low;
         }
         for _ in 0..12 {
