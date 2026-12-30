@@ -46,6 +46,11 @@ jobs:
         shell: cmd
       - run: python tests\update_test.py
         shell: cmd
+      # Save, Restore and Reset, pressed with the mouse in a running copy.
+      - run: |
+          python -m pip install --quiet pillow
+          python tests\backup_test.py
+        shell: cmd
       # A copy from before Snipt was Rust becomes this one, and keeps its settings.
       - run: |
           curl -sSL -o build\snipt-1.3.1.exe https://github.com/zBashar/Snipt/releases/download/v1.3.1/snipt.exe
