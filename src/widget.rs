@@ -938,6 +938,7 @@ impl Widget {
     pub fn parts(&self) -> Vec<Part> {
         let s = settings();
         let own = crate::style::own();
+        let comma = if s.arabic { "،" } else { "," };
         let of = |label: S, word: &str| format!("{}: {word}", l(label));
         let key = |label: S, value: u32, id: i32| of(label, &if self.recording == id { l(S::PressKeys).to_string() } else { key_name(value) });
         let again = |word: S, id: i32, more: S| if self.sure == id { of(word, l(more)) } else { of(S::Backup, l(word)) };
@@ -961,12 +962,12 @@ impl Widget {
                     AFTER_TOOLS => (choice, of(S::AfterSelecting, l(S::ShowTools)), !s.copy_right_away),
                     PNG => (choice, of(S::SaveAs, "PNG"), !s.jpg),
                     JPG => (choice, of(S::SaveAs, "JPG"), s.jpg),
-                    FOLDER => (button, format!("{}, {}", of(S::Folder, &s.folder), l(S::Change)), false),
+                    FOLDER => (button, format!("{}{comma} {}", of(S::Folder, &s.folder), l(S::Change)), false),
                     STYLE_PAGE => (button, of(S::Style, called(own.style().name)), false),
                     START_UP => (switch, l(S::StartWithWindows).into(), starts_with_windows()),
                     START_LINK => (switch, of(S::AddShortcut, l(S::StartMenu)), has_shortcut(Place::StartMenu)),
                     DESKTOP_LINK => (switch, of(S::AddShortcut, l(S::Desktop)), has_shortcut(Place::Desktop)),
-                    CHECK_UPDATE => (button, format!("{}, {}", l(if app::update_is_ready() { S::Restart } else { S::CheckNow }), app::update_note()), false),
+                    CHECK_UPDATE => (button, format!("{}{comma} {}", l(if app::update_is_ready() { S::Restart } else { S::CheckNow }), app::update_note()), false),
                     AUTO_UPDATE => (switch, l(S::AutoUpdate).into(), s.auto_update),
                     TEST_VERSIONS => (switch, l(S::TestVersions).into(), s.test_versions),
                     BACKUP_SAVE => (button, of(S::Backup, l(S::BackupSave)), false),

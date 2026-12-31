@@ -488,6 +488,15 @@ fn test_history() {
         check!(h.focus == id_of(0, 0) && h.first == 0);
         h.key_down(VK_DOWN);
         check!(h.focus == id_of(3, 0));
+        // Tab goes past the last picture to Clear and Close, and round to the first one, which comes back into sight
+        h.key_down(VK_END);
+        let mut stops = Vec::new();
+        for _ in 0..3 {
+            h.key_down(VK_TAB);
+            stops.push(h.focus);
+        }
+        check!(stops == [snipt::history::CLEAR, snipt::history::CLOSE, id_of(0, 0)] && h.first == 0);
+        check!(h.parts().iter().filter(|p| p.focus).count() == 1 && h.parts().iter().all(|p| !p.name.is_empty()));
     }
     (settings().arabic, settings().dark) = (false, false);
     {
@@ -496,6 +505,8 @@ fn test_history() {
         h.load(Vec::new());
         h.render();
         shot(&h.back, "history-5-empty");
+        h.key_down(VK_TAB);
+        check!(h.focus == snipt::history::CLOSE);
         h.key_down(VK_DOWN);
         h.key_down(VK_RETURN);
     }

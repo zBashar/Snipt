@@ -569,6 +569,24 @@ impl History {
             return dismiss_history();
         }
         let count = self.snips.len() as i32;
+        if vk == VK_TAB {
+            // the pictures, then Clear and Close, and round again
+            let mut stops: Vec<i32> = (0..count).map(|i| id_of(i, 0)).collect();
+            if count > 0 {
+                stops.push(CLEAR);
+            }
+            stops.push(CLOSE);
+            let all = stops.len();
+            let back = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+            let next = match stops.iter().position(|id| *id == self.focus) {
+                Some(at) => (at + if back { all - 1 } else { 1 }) % all,
+                None => if back { all - 1 } else { 0 },
+            };
+            return self.focus_on(stops[next]);
+        }
+        if (vk == VK_RETURN || vk == VK_SPACE) && (self.focus == CLEAR || self.focus == CLOSE) {
+            return self.choose(self.focus);
+        }
         if count == 0 {
             return;
         }
@@ -578,7 +596,6 @@ impl History {
         let mut next = match vk {
             VK_RIGHT => if arabic { at - 1 } else { at + 1 },
             VK_LEFT => if arabic { at + 1 } else { at - 1 },
-            VK_TAB => if unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0 { at - 1 } else { at + 1 },
             VK_DOWN => if at < 0 { 0 } else { at + COLUMNS },
             VK_UP => at - COLUMNS,
             VK_NEXT => at + COLUMNS * self.shown_rows(),
@@ -605,12 +622,19 @@ impl History {
             }
         };
         next = next.clamp(0, count - 1);
-        self.focus = id_of(next, 0);
-        let row = next / COLUMNS;
-        if row < self.first {
-            self.scroll_to(row);
-        } else if row >= self.first + self.shown_rows() {
-            self.scroll_to(row - self.shown_rows() + 1);
+        self.focus_on(id_of(next, 0));
+    }
+
+    /// The keyboard goes to `id`; a picture is brought into sight.
+    fn focus_on(&mut self, id: i32) {
+        self.focus = id;
+        if id >= SNIP_FIRST {
+            let row = index_of(id) / COLUMNS;
+            if row < self.first {
+                self.scroll_to(row);
+            } else if row >= self.first + self.shown_rows() {
+                self.scroll_to(row - self.shown_rows() + 1);
+            }
         }
         self.refresh();
     }
