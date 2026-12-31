@@ -810,7 +810,7 @@ fn test_pieces() {
     check!(key_name(key(0x2C, 2)) == "Ctrl+PrtSc");
     check!(key_name(key('S' as u16, 8 | 4)) == "Win+Shift+S");
     check!(reads_right_to_left("12 مرحبا") && !reads_right_to_left("Hello مرحبا") && !reads_right_to_left("123"));
-    check!(all_words().len() == S::ClipboardKept as usize + 1 && all_words().iter().all(|pair| !pair[0].is_empty() && !pair[1].is_empty()));
+    check!(all_words().len() == S::PageTooLong as usize + 1 && all_words().iter().all(|pair| !pair[0].is_empty() && !pair[1].is_empty()));
 
     // Versions and fingerprints
     check!(newer("1.0.1", "1.0.0") && newer("v1.10.0", "1.9.9") && newer("2.0", "1.99.99") && !newer("1.0.0", "1.0.0") && !newer("0.9.9", "1.0.0"));
@@ -1839,7 +1839,7 @@ fn long_page(a: &[String]) -> i32 {
     snipt::longpage::start_long_page(bx(n(0), n(1), n(2), n(3)));
     let got = wait_for(snipt::WM_SCROLL_DONE, 60000);
     let why = got.map_or(9, |(why, _)| why);
-    print!("{}: ", ["reached the end", "stopped with Esc", "the mouse moved", "the page changed"].get(why).unwrap_or(&"?"));
+    print!("{}: ", ["reached the end", "stopped with Esc", "the mouse moved", "the page changed", "too long"].get(why).unwrap_or(&"?"));
     let page: Option<ImageRef> = got.and_then(|(_, l)| *unsafe { take::<Option<ImageRef>>(LPARAM(l)) });
     let Some(page) = page else {
         println!("nothing captured");

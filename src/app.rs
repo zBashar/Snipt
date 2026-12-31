@@ -979,6 +979,7 @@ pub unsafe extern "system" fn main_proc(hwnd: HWND, message: u32, w: WPARAM, lp:
                     match why {
                         PageEnd::MouseMoved => l(S::MouseMoved).to_string(),
                         PageEnd::PageChanged => l(S::PageChanged).to_string(),
+                        PageEnd::TooLong => l(S::PageTooLong).to_string(),
                         _ => dimensions(&page),
                     }
                 };

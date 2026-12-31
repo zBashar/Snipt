@@ -37,10 +37,11 @@ pub enum PageEnd {
     Stopped,
     MouseMoved,
     PageChanged,
+    TooLong,
 }
 impl PageEnd {
     pub fn from(n: usize) -> PageEnd {
-        [PageEnd::Whole, PageEnd::Stopped, PageEnd::MouseMoved, PageEnd::PageChanged][n.min(3)]
+        [PageEnd::Whole, PageEnd::Stopped, PageEnd::MouseMoved, PageEnd::PageChanged, PageEnd::TooLong][n.min(4)]
     }
 }
 
@@ -234,6 +235,8 @@ fn scan(area: Rect) -> (Option<Image>, PageEnd) {
     }
     if STOP.load(Relaxed) {
         why = PageEnd::Stopped;
+    } else if why == PageEnd::Whole && page.height() >= tallest {
+        why = PageEnd::TooLong;
     }
     // back to where the page was before
     if why != PageEnd::MouseMoved

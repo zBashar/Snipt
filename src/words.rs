@@ -198,9 +198,10 @@ pub enum S {
     VideoOf,
     SaveFailedKept,
     ClipboardKept,
+    PageTooLong,
 }
 
-const WORDS: [[&str; 2]; 194] = [
+const WORDS: [[&str; 2]; 195] = [
     ["Area", "منطقة"],
     ["Full screen", "الشاشة كاملة"],
     ["Whole page", "الصفحة كاملة"],
@@ -395,6 +396,7 @@ const WORDS: [[&str; 2]; 194] = [
     ["Video, #", "فيديو، #"],
     ["It is in Recent. Choose another folder in settings.", "تجدها في «الأخيرة». اختر مجلدًا آخر من الإعدادات."],
     ["Another app is using the clipboard. It is in Recent.", "تطبيق آخر يستخدم الحافظة. تجدها في «الأخيرة»."],
+    ["It is longer than one picture can be.", "الصفحة أطول مما تتسع له صورة واحدة."],
 ];
 
 pub fn l(id: S) -> &'static str {
