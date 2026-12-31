@@ -629,7 +629,7 @@ pub fn gif_main(video: &str, most: Size) -> i32 {
             GifResult::Done => {
                 let copied = copy_file_path(&gif);
                 let size = format!("{:.1} MB", (bytes.load(Relaxed) as f64 / 1048576.0).max(0.1));
-                show_toast(Note { kind: ToastKind::Done, title: l(if copied { S::SavedAndCopied } else { S::Saved }).to_string(), text: format!("GIF, \u{2066}{size}\u{2069}"), file: gif, ..Default::default() });
+                show_toast(Note { kind: ToastKind::Done, title: l(if copied { S::SavedAndCopied } else { S::Saved }).to_string(), text: format!("GIF, \u{202A}{size}\u{202C}"), file: gif, ..Default::default() });
             }
             GifResult::TooLong => show_toast_of(ToastKind::Problem, l(S::GifTooLong), l(S::GifTooLongNote)),
             _ => show_toast_of(ToastKind::Problem, l(S::GifFailed), l(if result == GifResult::Unwritable { S::SaveFailedNote } else { S::GifFailedNote })),

@@ -1123,6 +1123,20 @@ fn test_looks() {
         ("bar-7-silent", false, false, 1.0, BarStage::Recording, 5, 1900, false, false), ("bar-8-dark", true, false, 1.0, BarStage::Ready, 0, 1900, false, false),
         ("bar-9-small-screen", false, true, 1.5, BarStage::Ready, 0, 1264, true, true), ("bar-10-portrait", false, false, 1.5, BarStage::Ready, 0, 700, true, true),
     ];
+    // inside an Arabic sentence the width still stands left of the height
+    settings().arabic = true;
+    let mut bar = RecordBar::default();
+    (bar.area, bar.lines) = (bx(0, 0, 2560, 1440), 1440);
+    let said = bar.note();
+    if let Some(line) = layout(&said, 11.5, Face::Ui, 2000.0, false) {
+        let at = |what: &str| {
+            let (mut x, mut y, mut m) = (0.0, 0.0, Default::default());
+            let place = said[..said.find(what).unwrap()].encode_utf16().count() as u32;
+            _ = unsafe { line.HitTestTextPosition(place, false, &mut x, &mut y, &mut m) };
+            x
+        };
+        check!(at("2560") < at("1440"));
+    }
     for (name, dark, arabic, scale, stage, seconds, width, pc, mic) in bars {
         (settings().dark, settings().arabic) = (dark, arabic);
         let mut bar = RecordBar::default();

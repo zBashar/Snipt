@@ -294,7 +294,7 @@ const WORDS: [[&str; 2]; 187] = [
     ["Add shortcut to", "إضافة اختصار إلى"],
     ["Start menu", "قائمة ابدأ"],
     ["Desktop", "سطح المكتب"],
-    ["Automatic updates", "تحديث تلقائي"],
+    ["Automatic updates", "التحديث التلقائي"],
     ["Test versions", "النسخ التجريبية"],
     ["Changes before everyone else gets them", "تصلك التغييرات قبل الجميع"],
     ["Check now", "تحقق الآن"],
