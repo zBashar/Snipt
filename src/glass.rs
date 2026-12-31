@@ -239,6 +239,11 @@ fn veiled(seen: &Image) -> Image {
     image
 }
 
+/// The ground of a bar that lies on what was captured: there are words in it more often than not.
+pub fn on_picture(seen: &Image, scale: f32) -> Image {
+    if crate::style::look().back == 5 { veiled(seen) } else { frost(seen, scale) }
+}
+
 /// A number that changes when the picture does: enough to tell whether the glass has to be made again.
 pub fn mark(seen: &Image, covered: bool) -> u64 {
     let look = crate::style::look();

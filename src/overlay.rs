@@ -2277,7 +2277,7 @@ impl Overlay {
                 self.frosts = if liquid {
                     crate::glass::sheets(&self.shot, &self.groups, round, self.scale).into_iter().zip(&self.groups).map(|(sheet, g)| (*g, dark, sheet)).collect()
                 } else {
-                    self.groups.iter().map(|g| (*g, dark, crop(&self.shot, *g).filter(|cut| cut.w == g.w() && cut.h == g.h()).map(|cut| crate::glass::frost(&cut, self.scale)))).collect()
+                    self.groups.iter().map(|g| (*g, dark, crop(&self.shot, *g).filter(|cut| cut.w == g.w() && cut.h == g.h()).map(|cut| crate::glass::on_picture(&cut, self.scale)))).collect()
                 };
             }
             for (g, _, glass) in &self.frosts {
