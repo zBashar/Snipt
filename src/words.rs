@@ -365,7 +365,7 @@ const WORDS: [[&str; 2]; 187] = [
     ["Pick any: the words on it stay easy to read.", "اختر أي لون، وتبقى الكلمات عليه واضحة."],
     ["Reset colour", "إعادة تعيين اللون"],
     ["Light or dark", "فاتح أو داكن"],
-    ["As Windows", "كما في Windows"],
+    ["Match Windows", "كما في Windows"],
     ["Light", "فاتح"],
     ["Dark", "داكن"],
     ["Settings backup", "النسخ الاحتياطي"],

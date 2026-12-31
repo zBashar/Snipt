@@ -75,7 +75,7 @@ Prefer no installer? **snipt.exe** from the same release runs from any folder.
 **Make it yours**
 - English and Arabic, laid out from right to left where it should be
 - Light or dark, with glass menus that show softly what is behind them, if you like
-- Light with orange, or black with green
+- Eight styles, from Windows and Mac to Liquid Glass, in any colour you like
 - Copy at once or show the tools first, your own shortcuts, your own folder
 - Updates that check their download before using it
 

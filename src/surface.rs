@@ -536,7 +536,7 @@ impl Surface {
                     self.target().DrawTextLayout(v2(b.left as f32 + x, y + down), &layout, self.brush(shade), D2D1_DRAW_TEXT_OPTIONS_NONE);
                 }
             }
-            self.target().DrawTextLayout(v2(b.left as f32, y), &layout, self.brush(colour), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            self.target().DrawTextLayout(v2(b.left as f32, y), &layout, self.brush(colour), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
         }
     }
 

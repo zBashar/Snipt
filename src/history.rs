@@ -14,7 +14,7 @@ use crate::words::{S, fill, l};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use windows::Win32::Foundation::*;
-use windows::Win32::Globalization::{GetDateFormatEx, GetTimeFormatEx, TIME_NOSECONDS};
+use windows::Win32::Globalization::{GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, GetUserDefaultLocaleName, LOCALE_ITIME, LOCALE_RETURN_NUMBER, TIME_NOSECONDS};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
@@ -110,16 +110,26 @@ fn actions(snip: &Snip) -> Vec<(Icon, S, i32)> {
     all
 }
 
+/// The day and the time in the language Snipt speaks, which is not always the one of Windows.
 fn when_was(t: &SYSTEMTIME) -> String {
     let now = local_time();
+    let mut own = [0u16; 85];
     let mut clock = [0u16; 64];
     let mut day = [0u16; 64];
+    let mut hours = 0u32;
     unsafe {
-        GetTimeFormatEx(PCWSTR::null(), TIME_NOSECONDS, Some(t), PCWSTR::null(), Some(&mut clock));
+        GetUserDefaultLocaleName(&mut own);
+        let (wanted, other) = if settings().arabic { ("ar", w!("ar-SA")) } else { ("en", w!("en-US")) };
+        let name = if text(&own).starts_with(wanted) { PCWSTR::null() } else { other };
+        // 12 or 24 hours stays as it is in Windows
+        let room = std::slice::from_raw_parts_mut(&mut hours as *mut u32 as *mut u16, 2);
+        GetLocaleInfoEx(PCWSTR::null(), LOCALE_ITIME | LOCALE_RETURN_NUMBER, Some(room));
+        let form = if name.is_null() { PCWSTR::null() } else if hours == 1 { w!("HH:mm") } else { w!("h:mm tt") };
+        GetTimeFormatEx(name, TIME_NOSECONDS, Some(t), form, Some(&mut clock));
         if t.wYear == now.wYear && t.wMonth == now.wMonth && t.wDay == now.wDay {
             return text(&clock);
         }
-        GetDateFormatEx(PCWSTR::null(), Default::default(), Some(t), w!("ddd"), Some(&mut day), PCWSTR::null());
+        GetDateFormatEx(name, Default::default(), Some(t), w!("ddd"), Some(&mut day), PCWSTR::null());
     }
     format!("{} {}", text(&day), text(&clock))
 }
@@ -244,8 +254,11 @@ impl History {
 
         // The list first: while it scrolls, a row may reach under the head and the foot, which are drawn over it
         let mut about = l(S::HistoryNote).to_string();
-        let wide = size.w / COLUMNS;
+        // in the round styles the first and the last picture end where the title and the buttons do
+        let side = if loose { self.px(rules::EDGE - 6.0) } else { 0 };
+        let wide = (size.w - 2 * side) / COLUMNS;
         let thumb = self.px(THUMB);
+        let words = self.px(if loose { 6.0 } else { 8.0 });
         let high = self.px(THUMB + CAPTION);
         let rows = self.shown_rows();
         let top_row = self.scroll.now.floor().max(0.0) as i32;
@@ -256,8 +269,8 @@ impl History {
             let column = i % COLUMNS;
             let row = i / COLUMNS - top_row;
             let y = head + row * high - offset;
-            let left = column * wide;
-            let cell = bx(left, y, if column == COLUMNS - 1 { size.w - left } else { wide }, high);
+            let left = side + column * wide;
+            let cell = bx(left, y, if column == COLUMNS - 1 { size.w - side - left } else { wide }, high);
             let at = self.flip(cell);
             // in the round styles each picture lies on the sheet by itself, with room around it instead of lines
             let picture = rect(at.left, at.top, at.right, at.top + thumb).grow(if loose { -self.px(6.0) } else { 0 });
@@ -284,7 +297,7 @@ impl History {
                 self.back.fill(&mark, INK);
                 self.back.draw(Icon::Play, &mark, 12.0 * scale, PAPER);
             }
-            self.back.say(&when_was(&snip.taken), &rect(at.left + self.px(8.0), at.top + thumb, at.right - self.px(8.0), at.bottom - 1), rules::LABEL * scale, anim::blend(c.muted, c.ink, warm), start);
+            self.back.say(&when_was(&snip.taken), &rect(at.left + words, at.top + thumb, at.right - words, at.bottom - 1), rules::LABEL * scale, anim::blend(c.muted, c.ink, warm), start);
             cells.push((at, id_of(i, 0)));
             if over {
                 about = l(S::Copy).to_string();

@@ -95,7 +95,11 @@ const HELP: f32 = 40.0;
 const DELAY: f32 = 48.0;
 const ROW: f32 = 44.0;
 const FOOTER: f32 = 42.0;
-const ROWS: i32 = 14;
+/// A line of one word and a switch, and the room between two groups of lines.
+const SHORT: f32 = 38.0;
+const APART: f32 = 7.0;
+/// All lines of the settings: eleven of them, three short ones, five groups.
+const SETTINGS: f32 = 11.0 * ROW + 3.0 * SHORT + 4.0 * APART;
 const DISC: f32 = 124.0;
 pub const DONATE_LINK: &str = "https://github.com/sponsors/zBashar";
 const CLOSED: f32 = HEADER + 2.0 * TILE + VIDEO_ROW + HELP + DELAY;
@@ -226,18 +230,18 @@ impl Widget {
 
     /// The size it has, or is on its way to.
     pub fn size(&self) -> Size {
-        Size { w: self.px(WIDTH), h: self.px(CLOSED + if self.open { ROWS as f32 * ROW + FOOTER } else { 0.0 }) }
+        Size { w: self.px(WIDTH), h: self.px(CLOSED + if self.open { SETTINGS + FOOTER } else { 0.0 }) }
     }
 
     /// What is drawn: the settings too while they are still folding away.
     fn drawn(&self) -> Size {
-        Size { w: self.px(WIDTH), h: self.px(CLOSED + if self.open || self.unfold.now > 0.0 { ROWS as f32 * ROW + FOOTER } else { 0.0 }) }
+        Size { w: self.px(WIDTH), h: self.px(CLOSED + if self.open || self.unfold.now > 0.0 { SETTINGS + FOOTER } else { 0.0 }) }
     }
 
     /// The size of the window at this very moment.
     fn shown(&self) -> Size {
         let closed = self.px(CLOSED);
-        let open = self.px(CLOSED + ROWS as f32 * ROW + FOOTER);
+        let open = self.px(CLOSED + SETTINGS + FOOTER);
         Size { w: self.px(WIDTH), h: closed + ((open - closed) as f32 * self.unfold.now).round() as i32 }
     }
 
@@ -321,6 +325,17 @@ impl Widget {
         }
     }
 
+    /// Where the first picture of a tool begins: what is seen of it stands at the edge everything else begins at.
+    fn first_sign(&self) -> i32 {
+        use crate::kit::Shape;
+        let bare = match crate::style::shape().shape {
+            Shape::Windows | Shape::Clear => 5.0,
+            Shape::Linux => 6.0,
+            _ => 0.0,
+        };
+        self.px(rules::EDGE - bare)
+    }
+
     fn icon_button(&mut self, r: Rect, icon: Icon, id: i32, active: bool) {
         let c = colours();
         let at = self.flip(r);
@@ -359,6 +374,20 @@ impl Widget {
         self.back.write(text, &words.shift(0, down), 12.5 * self.scale, ink, Align::Centre, Face::Ui, false);
     }
 
+    /// Buttons that each do something of their own: apart from one another, unlike the ones to choose between, which are joined.
+    fn apart(&mut self, area: Rect, all: &[(&str, i32, bool)]) {
+        let mut right = area.right;
+        for &(word, id, on) in all.iter().rev() {
+            let wide = self.apart_width(&[word]);
+            self.button(bx(right - wide, area.top, wide, area.h()), word, id, on, Face::Ui);
+            right -= wide + self.px(6.0);
+        }
+    }
+
+    fn apart_width(&self, words: &[&str]) -> i32 {
+        words.iter().map(|w| measure(w, rules::LABEL * self.scale, Face::Ui).w + self.px(16.0)).sum::<i32>() + self.px(6.0) * (words.len() as i32 - 1)
+    }
+
     fn pair(&mut self, area: Rect, first: &str, second: &str, second_on: bool, first_id: i32, second_id: i32) {
         let a = measure(first, rules::LABEL * self.scale, Face::Ui).w + self.px(20.0);
         let b = measure(second, rules::LABEL * self.scale, Face::Ui).w + self.px(20.0);
@@ -389,10 +418,20 @@ impl Widget {
         self.ring(track, id);
     }
 
+    /// The next group of lines begins: a little room, with a line in it. Within a group there is none.
+    fn group(&mut self, y: &mut i32) {
+        self.back.fill(&bx(self.px(rules::EDGE), *y + self.px(APART / 2.0), self.px(WIDTH - 2.0 * rules::EDGE), 1), colours().soft);
+        *y += self.px(APART);
+    }
+
     /// One line of the settings. Gives back where its control goes.
     fn row(&mut self, y: &mut i32, label: S, note: Option<&str>, id: i32, control_width: i32) -> Rect {
+        self.line(y, ROW, label, note, id, control_width)
+    }
+
+    fn line(&mut self, y: &mut i32, high: f32, label: S, note: Option<&str>, id: i32, control_width: i32) -> Rect {
         let c = colours();
-        let row = bx(0, *y, self.px(WIDTH), self.px(ROW));
+        let row = bx(0, *y, self.px(WIDTH), self.px(high));
         self.back.film(&row, self.px(3.0));
         if id != NONE {
             let lit = self.lit(id);
@@ -400,7 +439,6 @@ impl Widget {
                 self.back.wash(&bx(1, *y, row.w() - 2, row.h()), anim::blend(c.clear, c.raise, lit), self.px(4.0) - 1);
             }
         }
-        self.back.fill(&bx(self.px(rules::EDGE), *y, row.w() - self.px(2.0 * rules::EDGE), 1), c.soft);
         let text = self.flip(rect(self.px(rules::EDGE), *y, row.right - self.px(24.0) - if control_width != 0 { control_width } else { self.px(44.0) }, row.bottom));
         let side = if settings().arabic { Align::Right } else { Align::Left };
         if let Some(note) = note {
@@ -412,8 +450,9 @@ impl Widget {
         if id != NONE {
             self.zones.push((row, id)); // the whole row works, not just the switch
         }
-        let control = rect(self.px(rules::EDGE), *y + self.px(8.0), row.right - self.px(rules::EDGE), row.bottom - self.px(8.0));
-        *y += self.px(ROW);
+        let around = self.px((high - 28.0) / 2.0);
+        let control = rect(self.px(rules::EDGE), *y + around, row.right - self.px(rules::EDGE), row.bottom - around);
+        *y += self.px(high);
         control
     }
 
@@ -469,15 +508,16 @@ impl Widget {
         self.back.fill(&bx(0, header - 1, size.w, 1), c.rule);
 
         // Six tiles
-        // each column is as wide as its words ask, so that the last word keeps the same distance from the edge as the first picture
-        let (side, sign, space) = (self.px(10.0), self.px(28.0), self.px(6.0));
+        // each column is as wide as its words ask, with the same room between them; the first picture and the last word end
+        // where the name above and the switches below do
+        let (sign, space, first) = (self.px(28.0), self.px(6.0), self.first_sign());
         let mut columns = [0; 3];
         for (i, tile) in TILES.iter().enumerate() {
-            let all = 2 * side + sign + space + measure(l(tile.name), rules::LABEL * scale, Face::Ui).w;
-            columns[i % 3] = columns[i % 3].max(all);
+            columns[i % 3] = columns[i % 3].max(sign + space + measure(l(tile.name), rules::LABEL * scale, Face::Ui).w);
         }
-        let spare = size.w - columns.iter().sum::<i32>();
-        let ends = [columns[0] + spare / 2, columns[0] + columns[1] + spare, size.w];
+        let between = (size.w - first - self.px(rules::EDGE) - columns.iter().sum::<i32>()) / 2;
+        let begins = [first, first + columns[0] + between, first + columns[0] + columns[1] + 2 * between];
+        let ends = [begins[1] - between / 2, begins[2] - between / 2, size.w];
         let tile_height = self.px(TILE);
         let start = if arabic { Align::Right } else { Align::Left };
         for (i, tile) in TILES.iter().enumerate() {
@@ -497,10 +537,10 @@ impl Widget {
             if !lit {
                 self.back.film(&at, self.px(3.0));
             }
-            let icon = self.flip(bx(cell.left + side, y + (tile_height - sign) / 2, sign, sign));
+            let icon = self.flip(bx(begins[column as usize], y + (tile_height - sign) / 2, sign, sign));
             self.sign(&icon, tile.icon, tile.tint, over, lit);
             let lean = if anim::sliding() { (over * self.px(2.0) as f32).round() as i32 } else { 0 };
-            self.back.write(l(tile.name), &self.flip(rect(cell.left + side + sign + space + lean, y, cell.right - self.px(4.0), y + tile_height)), rules::LABEL * scale, if lit { c.accent_ink } else { c.ink }, start, Face::Ui, true);
+            self.back.write(l(tile.name), &self.flip(rect(begins[column as usize] + sign + space + lean, y, cell.right - self.px(4.0), y + tile_height)), rules::LABEL * scale, if lit { c.accent_ink } else { c.ink }, start, Face::Ui, true);
             if column != 0 && !loose {
                 self.back.fill(&self.flip(bx(left, y, 1, tile_height)), c.rule);
             }
@@ -527,7 +567,7 @@ impl Widget {
                 self.back.film(&row, inset - 1);
             }
             self.zones.push((row, VIDEO));
-            let icon = self.flip(bx(self.px(10.0), y + (video_height - self.px(28.0)) / 2, self.px(28.0), self.px(28.0)));
+            let icon = self.flip(bx(first, y + (video_height - self.px(28.0)) / 2, self.px(28.0), self.px(28.0)));
             let lit = if chosen { 0.0 } else if rolling { 1.0 } else { over };
             self.sign(&icon, if rolling { Icon::StopSquare } else { Icon::Video }, &ORANGE, lit, chosen);
             const LINES: [i32; 3] = [1080, 1440, 2160];
@@ -537,8 +577,8 @@ impl Widget {
             let total = widths.iter().sum::<i32>() - 2;
             let height = self.px(26.0);
             let mut left = size.w - self.px(rules::EDGE) - total;
-            self.back.say(l(if rolling { S::StopRecording } else { S::RecordVideo }), &self.flip(rect(self.px(46.0), y + self.px(6.0), left - self.px(6.0), y + self.px(27.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.ink }, start);
-            self.back.say(if settings().replace_snipping_tool { "Win+Shift+R" } else { "MP4, 60 fps" }, &self.flip(rect(self.px(46.0), y + self.px(25.0), left - self.px(6.0), y + self.px(43.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.muted }, start);
+            self.back.say(l(if rolling { S::StopRecording } else { S::RecordVideo }), &self.flip(rect(first + sign + space, y + self.px(6.0), left - self.px(6.0), y + self.px(27.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.ink }, start);
+            self.back.say(if settings().replace_snipping_tool { "Win+Shift+R" } else { "MP4, 60 fps" }, &self.flip(rect(first + sign + space, y + self.px(25.0), left - self.px(6.0), y + self.px(43.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.muted }, start);
             if chosen {
                 // on the filled row the choices get a ground of their own, to be read on
                 self.back.block(&self.flip(bx(left, y + (video_height - height) / 2, total, height)), plate());
@@ -611,7 +651,47 @@ impl Widget {
         } else if size.h > self.px(CLOSED) {
             self.back.fill(&bx(0, y - 1, size.w, 1), c.rule);
             let s = settings().clone();
-            // first of all: which version this is, and a newer one, all in this line
+            // what taking a snip does; where it goes; how Snipt looks and starts; its versions; the rest
+            let trouble = |value: u32| app::hotkey_failed(value).then(|| l(S::KeyTaken));
+            let a = self.row(&mut y, S::Replace, Some(l(S::ReplaceNote)), REPLACE, 0);
+            self.toggle(a, s.replace_snipping_tool, REPLACE);
+            for (label, value, id) in [(S::CaptureKey, s.area_key, AREA_KEY), (S::WidgetKey, s.widget_key, WIDGET_KEY)] {
+                let a = self.row(&mut y, label, trouble(value), NONE, 0);
+                let now = self.recording == id;
+                let text = if now { l(S::PressKeys).to_string() } else { key_name(value) };
+                let width = self.px(96.0).max(measure(&text, rules::LABEL * scale, Face::Ui).w + self.px(20.0));
+                self.button(bx(a.right - width, a.top, width, a.h()), &text, id, now, if !now && value != 0 { Face::Mono } else { Face::Ui });
+            }
+            let a = self.row(&mut y, S::AfterSelecting, Some(l(if s.copy_right_away { S::CtrlTools } else { S::CtrlCopies })), NONE, 0);
+            self.pair(a, l(S::CopyNow), l(S::ShowTools), !s.copy_right_away, AFTER_COPY, AFTER_TOOLS);
+            self.group(&mut y);
+            let a = self.row(&mut y, S::SaveAs, Some(l(S::SaveAsNote)), NONE, 0);
+            self.pair(a, "PNG", "JPG", s.jpg, PNG, JPG);
+            let change = measure(l(S::Change), rules::LABEL * scale, Face::Ui).w + self.px(24.0);
+            let mut name: &str = &s.folder; // drop leading folders until it fits: the end of a path says the most
+            while measure(name, rules::LABEL * scale, Face::Ui).w > size.w - change - self.px(38.0) {
+                let begins = name.find(|ch| ch != '\\').unwrap_or(name.len());
+                let Some(slash) = name[begins..].find('\\') else { break };
+                name = &name[begins + slash + 1..];
+            }
+            let a = self.row(&mut y, S::Folder, Some(name), NONE, change);
+            self.button(bx(a.right - change, a.top, change, a.h()), l(S::Change), FOLDER, false, Face::Ui);
+            self.group(&mut y);
+            // The style has a page of its own
+            let own = crate::style::own().clone();
+            let name = format!("{}  {}", called(own.style().name), if arabic { "\u{2039}" } else { "\u{203A}" });
+            let wide = self.px(96.0).max(measure(&name, rules::LABEL * scale, Face::Ui).w + self.px(24.0));
+            let a = self.row(&mut y, S::Style, Some(l(if own.follow { S::StyleShared } else { S::StyleOwn })), NONE, wide);
+            self.button(bx(a.right - wide, a.top, wide, a.h()), &name, STYLE_PAGE, false, Face::Ui);
+            let a = self.line(&mut y, SHORT, S::StartWithWindows, None, START_UP, 0);
+            self.toggle(a, starts_with_windows(), START_UP);
+            // two separate switches: each is lit while its shortcut exists
+            let (one, two) = (l(S::StartMenu), l(S::Desktop));
+            let all = self.apart_width(&[one, two]);
+            let a = self.line(&mut y, SHORT, S::AddShortcut, None, NONE, all);
+            self.apart(a, &[(one, START_LINK, has_shortcut(Place::StartMenu)), (two, DESKTOP_LINK, has_shortcut(Place::Desktop))]);
+            self.group(&mut y);
+            // which version this is, and a newer one, all in this line
             let (ready, looking) = (app::update_is_ready(), app::update_is_coming());
             let act = l(if ready { S::Restart } else { S::CheckNow });
             let act_width = self.px(96.0).max(measure(act, rules::LABEL * scale, Face::Ui).w + self.px(20.0));
@@ -626,60 +706,16 @@ impl Widget {
             } else {
                 self.button(at, act, CHECK_UPDATE, ready, Face::Ui);
             }
-            let trouble = |value: u32| app::hotkey_failed(value).then(|| l(S::KeyTaken));
-            let a = self.row(&mut y, S::Replace, Some(l(S::ReplaceNote)), REPLACE, 0);
-            self.toggle(a, s.replace_snipping_tool, REPLACE);
-            for (label, value, id) in [(S::CaptureKey, s.area_key, AREA_KEY), (S::WidgetKey, s.widget_key, WIDGET_KEY)] {
-                let a = self.row(&mut y, label, trouble(value), NONE, 0);
-                let now = self.recording == id;
-                let text = if now { l(S::PressKeys).to_string() } else { key_name(value) };
-                let width = self.px(96.0).max(measure(&text, rules::LABEL * scale, Face::Ui).w + self.px(20.0));
-                self.button(bx(a.right - width, a.top, width, a.h()), &text, id, now, if !now && value != 0 { Face::Mono } else { Face::Ui });
-            }
-            let a = self.row(&mut y, S::AfterSelecting, Some(l(if s.copy_right_away { S::CtrlTools } else { S::CtrlCopies })), NONE, 0);
-            self.pair(a, l(S::CopyNow), l(S::ShowTools), !s.copy_right_away, AFTER_COPY, AFTER_TOOLS);
-            let a = self.row(&mut y, S::SaveAs, Some(l(S::SaveAsNote)), NONE, 0);
-            self.pair(a, "PNG", "JPG", s.jpg, PNG, JPG);
-            let change = measure(l(S::Change), rules::LABEL * scale, Face::Ui).w + self.px(24.0);
-            let mut name: &str = &s.folder; // drop leading folders until it fits: the end of a path says the most
-            while measure(name, rules::LABEL * scale, Face::Ui).w > size.w - change - self.px(38.0) {
-                let begins = name.find(|ch| ch != '\\').unwrap_or(name.len());
-                let Some(slash) = name[begins..].find('\\') else { break };
-                name = &name[begins + slash + 1..];
-            }
-            let a = self.row(&mut y, S::Folder, Some(name), NONE, change);
-            self.button(bx(a.right - change, a.top, change, a.h()), l(S::Change), FOLDER, false, Face::Ui);
-            // two separate switches: each is lit while its shortcut exists
-            let a = self.row(&mut y, S::AddShortcut, None, NONE, 0);
-            let one = measure(l(S::StartMenu), rules::LABEL * scale, Face::Ui).w + self.px(20.0);
-            let two = measure(l(S::Desktop), rules::LABEL * scale, Face::Ui).w + self.px(20.0);
-            self.track(bx(a.right - one - two + 1, a.top, one + two - 1, a.h()));
-            self.button(bx(a.right - one - two + 1, a.top, one, a.h()), l(S::StartMenu), START_LINK, has_shortcut(Place::StartMenu), Face::Ui);
-            self.button(bx(a.right - two, a.top, two, a.h()), l(S::Desktop), DESKTOP_LINK, has_shortcut(Place::Desktop), Face::Ui);
-            self.tracked = false;
-            let a = self.row(&mut y, S::AutoUpdate, None, AUTO_UPDATE, 0);
+            let a = self.line(&mut y, SHORT, S::AutoUpdate, None, AUTO_UPDATE, 0);
             self.toggle(a, s.auto_update, AUTO_UPDATE);
             let a = self.row(&mut y, S::TestVersions, Some(l(S::TestVersionsNote)), TEST_VERSIONS, 0);
             self.toggle(a, s.test_versions, TEST_VERSIONS);
-            let a = self.row(&mut y, S::StartWithWindows, None, START_UP, 0);
-            self.toggle(a, starts_with_windows(), START_UP);
-            // The style has a page of its own
-            let own = crate::style::own().clone();
-            let name = format!("{}  {}", called(own.style().name), if arabic { "\u{2039}" } else { "\u{203A}" });
-            let wide = self.px(96.0).max(measure(&name, rules::LABEL * scale, Face::Ui).w + self.px(24.0));
-            let a = self.row(&mut y, S::Style, Some(l(if own.follow { S::StyleShared } else { S::StyleOwn })), NONE, wide);
-            self.button(bx(a.right - wide, a.top, wide, a.h()), &name, STYLE_PAGE, false, Face::Ui);
+            self.group(&mut y);
             let note = match self.sure { BACKUP_BRING => S::AgainBring, BACKUP_RESET => S::AgainReset, _ => S::BackupNote };
-            let three = [(S::BackupSave, BACKUP_SAVE), (S::BackupBring, BACKUP_BRING), (S::BackupReset, BACKUP_RESET)].map(|(word, id)| (l(word), id, measure(l(word), rules::LABEL * scale, Face::Ui).w + self.px(16.0)));
-            let all = three.iter().map(|t| t.2 - 1).sum::<i32>() + 1;
+            let words = [S::BackupSave, S::BackupBring, S::BackupReset].map(l);
+            let all = self.apart_width(&words);
             let a = self.row(&mut y, S::Backup, Some(l(note)), NONE, all);
-            self.track(bx(a.right - all, a.top, all, a.h()));
-            let mut x = a.right - all;
-            for (word, id, wide) in three {
-                self.button(bx(x, a.top, wide, a.h()), word, id, self.sure == id, Face::Ui);
-                x += wide - 1;
-            }
-            self.tracked = false;
+            self.apart(a, &[(words[0], BACKUP_SAVE, false), (words[1], BACKUP_BRING, self.sure == BACKUP_BRING), (words[2], BACKUP_RESET, self.sure == BACKUP_RESET)]);
             // quiet: one row at the very end, nothing that pops up or reminds
             let donate = measure(l(S::Donate), 12.5 * scale, Face::Ui).w + self.px(12.0 + 16.0 + 6.0 + 12.0);
             let a = self.row(&mut y, S::Support, Some(l(S::SupportNote)), NONE, donate);
@@ -917,7 +953,7 @@ impl Widget {
 
     /// On a small screen at a high zoom level, shrink rather than run off the edge.
     pub fn fit_to(&mut self, on: &Screen) {
-        let tallest = CLOSED + ROWS as f32 * ROW + FOOTER + 16.0;
+        let tallest = CLOSED + SETTINGS + FOOTER + 16.0;
         self.scale = on.scale.min(on.work.h() as f32 / tallest);
     }
 
@@ -946,7 +982,7 @@ impl Widget {
     /// The part of the screen the menu can cover from where it is: folded, unfolded and everything between.
     fn glass_room(&self) -> Rect {
         let closed = Size { w: self.px(WIDTH), h: self.px(CLOSED) };
-        let open = Size { w: self.px(WIDTH), h: self.px(CLOSED + ROWS as f32 * ROW + FOOTER) };
+        let open = Size { w: self.px(WIDTH), h: self.px(CLOSED + SETTINGS + FOOTER) };
         place_at_home(&self.home, closed, &self.screen).join(&place_at_home(&self.home, open, &self.screen))
     }
 
