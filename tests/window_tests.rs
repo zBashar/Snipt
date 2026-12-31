@@ -54,7 +54,11 @@ fn heard(window: HWND, press: Option<&'static str>) -> Vec<(String, bool)> {
                 if press == Some(name.as_str()) {
                     match one.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) {
                         Ok(switch) => switch.Toggle()?,
-                        Err(_) => one.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?.Invoke()?,
+                        // one of several choices is taken, anything else is pressed
+                        Err(_) => match one.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId) {
+                            Ok(choice) => choice.Select()?,
+                            Err(_) => one.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?.Invoke()?,
+                        },
                     }
                 }
                 names.push((name, one.CurrentHasKeyboardFocus()?.as_bool()));
