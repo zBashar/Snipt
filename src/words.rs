@@ -191,9 +191,14 @@ pub enum S {
     BackupNoneNote,
     BackupFailed,
     BackupFailedNote,
+    IsOn,
+    Back,
+    Brightness,
+    PictureOf,
+    VideoOf,
 }
 
-const WORDS: [[&str; 2]; 187] = [
+const WORDS: [[&str; 2]; 192] = [
     ["Area", "منطقة"],
     ["Full screen", "الشاشة كاملة"],
     ["Whole page", "الصفحة كاملة"],
@@ -381,6 +386,11 @@ const WORDS: [[&str; 2]; 187] = [
     ["Save one first, or put it in Documents.", "احفظ نسخة أولاً، أو ضعها في المستندات."],
     ["Nothing was changed", "لم يتغيّر شيء"],
     ["The backup could not be read or saved.", "تعذّرت قراءة النسخة الاحتياطية أو حفظها."],
+    ["On", "مفعّل"],
+    ["Back", "رجوع"],
+    ["Brightness", "السطوع"],
+    ["Picture, #", "صورة، #"],
+    ["Video, #", "فيديو، #"],
 ];
 
 pub fn l(id: S) -> &'static str {

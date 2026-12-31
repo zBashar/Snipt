@@ -7,6 +7,7 @@ use crate::base::*;
 use crate::capture::{Screen, screen_at, screens};
 use crate::output::*;
 use crate::popups::{Note, ToastKind, open_pin, show_toast, show_toast_of};
+use crate::speak::{self, Kind, Part};
 use crate::settings::{Home, key_name, settings};
 use crate::surface::*;
 use crate::widget::{hide_from_captures, place_at_home};
@@ -369,7 +370,28 @@ impl History {
         self.back.say(&about, &rect(self.px(rules::EDGE), foot.top, size.w - self.px(rules::EDGE), foot.bottom), rules::LABEL * scale, c.ink, start);
         self.back.edge(scale);
         self.back.end();
+        if speak::asked() && !self.hwnd.is_invalid() {
+            speak::note(self.hwnd, self.parts());
+        }
         self.fetch_thumbs();
+    }
+
+    /// The same for whoever cannot see it: what can be pressed, and how it is called.
+    pub fn parts(&self) -> Vec<Part> {
+        self.zones
+            .iter()
+            .map(|&(place, id)| {
+                let snip = self.snips.get(index_of(id).max(0) as usize).filter(|_| id >= SNIP_FIRST);
+                let (kind, name) = match (id, snip) {
+                    (CLOSE, _) => (Kind::Button, l(S::Close).to_string()),
+                    (CLEAR, _) => (Kind::Button, l(S::Clear).to_string()),
+                    (_, Some(snip)) if part_of(id) == DO_COPY => (Kind::Row, fill(if moving(snip) { S::VideoOf } else { S::PictureOf }, &when_was(&snip.taken))),
+                    (_, Some(snip)) => (Kind::Button, actions(snip).into_iter().find(|a| a.2 == part_of(id)).map_or(String::new(), |a| l(a.1).to_string())),
+                    _ => (Kind::Button, String::new()),
+                };
+                Part { kind, name, focus: self.focus == id, place, id, ..Default::default() }
+            })
+            .collect()
     }
 
     // ---------------------------------------------------------------- small pictures, made on another thread and only for what is on show
@@ -651,6 +673,17 @@ impl Window for History {
                 return LRESULT(0);
             }
             WM_ERASEBKGND => return LRESULT(1),
+            WM_GETOBJECT => {
+                if let Some(answer) = speak::answer(hwnd, w, lp, || self.parts()) {
+                    return answer;
+                }
+            }
+            crate::WM_PRESS => {
+                if self.zones.iter().any(|z| z.1 == w.0 as i32) {
+                    self.choose(w.0 as i32);
+                }
+                return LRESULT(0);
+            }
             WM_FRAME => {
                 anim::frame_taken(hwnd);
                 let step = self.motion.step(hwnd);
@@ -768,7 +801,10 @@ impl Window for History {
                 }
                 return LRESULT(0);
             }
-            WM_NCDESTROY => anim::no_more_frames(hwnd),
+            WM_NCDESTROY => {
+                speak::forget(hwnd);
+                anim::no_more_frames(hwnd);
+            }
             _ => {}
         }
         default_on(self, message, w, lp)

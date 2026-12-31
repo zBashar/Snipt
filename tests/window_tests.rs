@@ -4,10 +4,11 @@ use snipt::app::*;
 use snipt::popups::{Toast, toast_is_open};
 use snipt::update::UpdateResult;
 use snipt::widget::{Widget, close_widget, widget_is_open, widget_rect};
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::StationsAndDesktops::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetActiveWindow, SetKeyboardState};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetActiveWindow, SetKeyboardState, VK_TAB};
+use windows::Win32::UI::Accessibility::*;
 use windows::core::{PCWSTR, w};
 
 fn send(to: HWND, message: u32, w: usize, l: isize) {
@@ -36,6 +37,39 @@ fn click(to: HWND, x: i32, y: i32) {
     mouse(to, WM_MOUSEMOVE, x, y);
     mouse(to, WM_LBUTTONDOWN, x, y);
     mouse(to, WM_LBUTTONUP, x, y);
+}
+
+/// The names of a window's parts as another program is told them, and whether the keyboard is on each. `press`: one of them is pressed.
+fn heard(window: HWND, press: Option<&'static str>) -> Vec<(String, bool)> {
+    let window = window.0 as isize;
+    let asking = std::thread::spawn(move || -> windows::core::Result<Vec<(String, bool)>> {
+        unsafe {
+            _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let windows: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+            let all = windows.ElementFromHandle(HWND(window as *mut _))?.FindAll(TreeScope_Children, &windows.CreateTrueCondition()?)?;
+            let mut names = Vec::new();
+            for i in 0..all.Length()? {
+                let one = all.GetElement(i)?;
+                let name = String::from_utf16_lossy(&one.CurrentName()?);
+                if press == Some(name.as_str()) {
+                    match one.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) {
+                        Ok(switch) => switch.Toggle()?,
+                        Err(_) => one.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?.Invoke()?,
+                    }
+                }
+                names.push((name, one.CurrentHasKeyboardFocus()?.as_bool()));
+            }
+            Ok(names)
+        }
+    });
+    check!(until(|| asking.is_finished()));
+    match asking.join() {
+        Ok(Ok(names)) => names,
+        other => {
+            println!("  nobody answered: {other:?}");
+            Vec::new()
+        }
+    }
 }
 
 fn menu() -> HWND {
@@ -104,6 +138,24 @@ pub fn swap_test() {
     settle(50);
     run(Command::Widget, 0);
     check!(widget_is_open());
+    // A screen reader hears what is in the menu, which part the keyboard is on, and can press it
+    let first = heard(menu(), None);
+    println!("  the menu says: {first:?}");
+    check!(first.len() >= 17 && first.iter().all(|p| !p.0.is_empty()));
+    let settings_are = |all: &[(String, bool)]| all.iter().any(|p| p.0 == "Settings");
+    check!(settings_are(&first) && !first.iter().any(|p| p.1));
+    letting_go();
+    send(menu(), WM_KEYDOWN, VK_TAB.0 as usize, 0);
+    let second = heard(menu(), None);
+    check!(second.iter().filter(|p| p.1).map(|p| p.0.as_str()).collect::<Vec<_>>() == ["Area"]);
+    heard(menu(), Some("Settings"));
+    settle(600);
+    let open = heard(menu(), None);
+    println!("  the settings say: {open:?}");
+    check!(open.len() > first.len() + 15 && open.iter().all(|p| !p.0.is_empty()));
+    heard(menu(), Some("Settings"));
+    settle(600);
+    check!(heard(menu(), None).len() == first.len());
     run(Command::Widget, 0);
     check!(!widget_is_open());
 

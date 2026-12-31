@@ -4,6 +4,7 @@ use crate::anim::{self, Level, Motion, Step, WM_FRAME};
 use crate::app;
 use crate::base::*;
 use crate::capture::{Screen, screen_at, screens};
+use crate::speak::{self, Kind, Part};
 use crate::settings::{Home, Place, has_shortcut, key_name, set_shortcut, set_starts_with_windows, settings, starts_with_windows};
 use crate::surface::*;
 use crate::words::{S, l};
@@ -729,6 +730,9 @@ impl Widget {
         }
         self.back.edge(scale);
         self.back.end();
+        if speak::asked() && !self.hwnd.is_invalid() {
+            speak::note(self.hwnd, self.parts());
+        }
         if !self.hwnd.is_invalid() && self.slid.iter().any(|l| !l.resting()) {
             anim::want_frames(self.hwnd);
         }
@@ -926,6 +930,86 @@ impl Widget {
         self.wear(colour);
         settings().save();
         app::look_changed();
+    }
+
+    /// The same for whoever cannot see it: what can be pressed, how it is called, and whether it is on.
+    pub fn parts(&self) -> Vec<Part> {
+        let s = settings();
+        let own = crate::style::own();
+        let of = |label: S, word: &str| format!("{}: {word}", l(label));
+        let key = |label: S, value: u32, id: i32| of(label, &if self.recording == id { l(S::PressKeys).to_string() } else { key_name(value) });
+        let again = |word: S, id: i32, more: S| if self.sure == id { of(word, l(more)) } else { of(S::Backup, l(word)) };
+        let (button, choice, switch) = (Kind::Button, Kind::Choice, Kind::Switch);
+        let percent = |v: f32| format!("{} %", (v * 100.0).round() as i32);
+        self.zones
+            .iter()
+            .map(|&(place, id)| {
+                let mut says = String::new();
+                let (kind, name, on) = match id {
+                    THEME => (switch, l(S::Dark).into(), s.dark),
+                    LANGUAGE => (button, if s.arabic { "English" } else { "العربية" }.into(), false),
+                    GEAR => (switch, l(S::Settings).into(), self.open),
+                    CLOSE => (button, l(S::Close).into(), false),
+                    RECENT => (button, l(S::RecentSnips).into(), false),
+                    VIDEO => (button, l(if crate::recordbar::recorder_window().is_invalid() { S::RecordVideo } else { S::StopRecording }).into(), self.beside && self.mode == Command::Video),
+                    REPLACE => (switch, l(S::Replace).into(), s.replace_snipping_tool),
+                    AREA_KEY => (button, key(S::CaptureKey, s.area_key, id), false),
+                    WIDGET_KEY => (button, key(S::WidgetKey, s.widget_key, id), false),
+                    AFTER_COPY => (choice, of(S::AfterSelecting, l(S::CopyNow)), s.copy_right_away),
+                    AFTER_TOOLS => (choice, of(S::AfterSelecting, l(S::ShowTools)), !s.copy_right_away),
+                    PNG => (choice, of(S::SaveAs, "PNG"), !s.jpg),
+                    JPG => (choice, of(S::SaveAs, "JPG"), s.jpg),
+                    FOLDER => (button, format!("{}, {}", of(S::Folder, &s.folder), l(S::Change)), false),
+                    STYLE_PAGE => (button, of(S::Style, called(own.style().name)), false),
+                    START_UP => (switch, l(S::StartWithWindows).into(), starts_with_windows()),
+                    START_LINK => (switch, of(S::AddShortcut, l(S::StartMenu)), has_shortcut(Place::StartMenu)),
+                    DESKTOP_LINK => (switch, of(S::AddShortcut, l(S::Desktop)), has_shortcut(Place::Desktop)),
+                    CHECK_UPDATE => (button, format!("{}, {}", l(if app::update_is_ready() { S::Restart } else { S::CheckNow }), app::update_note()), false),
+                    AUTO_UPDATE => (switch, l(S::AutoUpdate).into(), s.auto_update),
+                    TEST_VERSIONS => (switch, l(S::TestVersions).into(), s.test_versions),
+                    BACKUP_SAVE => (button, of(S::Backup, l(S::BackupSave)), false),
+                    BACKUP_BRING => (button, again(S::BackupBring, id, S::AgainBring), false),
+                    BACKUP_RESET => (button, again(S::BackupReset, id, S::AgainReset), false),
+                    DONATE => (button, l(S::Donate).into(), false),
+                    QUIT => (button, l(S::Quit).into(), false),
+                    STYLE_BACK => (button, l(S::Back).into(), false),
+                    UNDO => (button, l(S::Undo).into(), false),
+                    WHEEL | LIGHTNESS => {
+                        let (turn, out, light) = self.spot();
+                        says = if id == WHEEL { format!("{}°, {}", (turn.rem_euclid(1.0) * 360.0).round() as i32, percent(out)) } else { percent(light) };
+                        (Kind::Slider, l(if id == WHEEL { S::TheColour } else { S::Brightness }).into(), false)
+                    }
+                    OWN_COLOUR => (button, l(S::OwnColour).into(), false),
+                    UNIVERSAL => (button, l(S::MakeUniversal).into(), false),
+                    _ if (TILE_FIRST..VIDEO).contains(&id) => {
+                        let tile = &TILES[(id - TILE_FIRST) as usize];
+                        (button, l(tile.name).into(), self.beside && self.mode == tile.command)
+                    }
+                    _ if (LINES_FIRST..DELAY_FIRST).contains(&id) => {
+                        let lines = [1080, 1440, 2160][(id - LINES_FIRST) as usize];
+                        (choice, of(S::RecordVideo, &format!("{lines}p")), crate::video::video_lines(&self.screen) == lines)
+                    }
+                    _ if (DELAY_FIRST..DELAY_FIRST + 3).contains(&id) => {
+                        let seconds = [0, 3, 5][(id - DELAY_FIRST) as usize];
+                        let word = if seconds == 0 { l(S::Now).to_string() } else { format!("{seconds} {}", if s.arabic { "ثوانٍ" } else { "seconds" }) };
+                        (choice, of(S::Delay, &word), self.delay == seconds)
+                    }
+                    _ if (SHADE_FIRST..SHADE_FIRST + 3).contains(&id) => {
+                        let i = (id - SHADE_FIRST) as usize;
+                        (choice, of(S::Shade, l([S::AsWindows, S::Light, S::Dark][i])), own.dark == [None, Some(false), Some(true)][i])
+                    }
+                    _ if (STYLE_FIRST..WHEEL).contains(&id) => {
+                        let name = crate::kit::STYLES[(id - STYLE_FIRST) as usize].name;
+                        (choice, called(name).into(), own.worn().is_none() && own.look == name)
+                    }
+                    _ => match crate::style::made().get((id - MADE_FIRST).max(0) as usize) {
+                        Some(one) => (choice, called(&one.name).into(), own.worn().is_some_and(|w| w.name == one.name)),
+                        None => (button, String::new(), false),
+                    },
+                };
+                Part { kind, name, says, on, focus: self.focus == id, place, id }
+            })
+            .collect()
     }
 
     // ---------------------------------------------------------------- behaviour
@@ -1278,6 +1362,17 @@ impl Window for Widget {
                 return LRESULT(0);
             },
             WM_ERASEBKGND => return LRESULT(1),
+            WM_GETOBJECT => {
+                if let Some(answer) = speak::answer(hwnd, w, lp, || self.parts()) {
+                    return answer;
+                }
+            }
+            crate::WM_PRESS => {
+                if self.zones.iter().any(|z| z.1 == w.0 as i32) {
+                    self.choose(w.0 as i32);
+                }
+                return LRESULT(0);
+            }
             WM_TIMER if w.0 == GLASS_TIMER => {
                 if crate::glass::on() && unsafe { IsWindowVisible(hwnd) }.as_bool() && self.take_glass() {
                     self.refresh();
@@ -1525,7 +1620,10 @@ impl Window for Widget {
                 dismiss_widget();
                 return LRESULT(0);
             }
-            WM_NCDESTROY => anim::no_more_frames(hwnd),
+            WM_NCDESTROY => {
+                speak::forget(hwnd);
+                anim::no_more_frames(hwnd);
+            }
             _ => {}
         }
         default_on(self, message, w, lp)

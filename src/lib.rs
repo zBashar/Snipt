@@ -33,6 +33,7 @@ pub mod rules;
 pub mod settings;
 pub mod shapes;
 pub mod sound;
+pub mod speak;
 pub mod stitch;
 pub mod style;
 pub mod surface;
@@ -52,6 +53,8 @@ pub const WM_SCROLL_DONE: u32 = WM_APP + 4;
 pub const WM_PARTS: u32 = WM_APP + 5;
 pub const WM_THUMBS: u32 = WM_APP + 6;
 pub const WM_PRIVATE: u32 = WM_APP + 7;
+/// A screen reader presses something. wParam: its number in the window.
+pub const WM_PRESS: u32 = WM_APP + 10;
 
 static MAIN_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 /// The hidden window that owns the tray icon and hears the shortcuts.
