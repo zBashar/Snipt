@@ -236,7 +236,7 @@ pub fn draw_shape(rt: &ID2D1RenderTarget, s: &Shape, source: &Image) {
                 let origin = label_origin(s);
                 brush.SetColor(&to_d2d(ink_on(s.colour)));
                 if let Some(layout) = label_layout(s) {
-                    rt.DrawTextLayout(v(origin), &layout, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+                    rt.DrawTextLayout(v(origin), &layout, &brush, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
                 }
             }
             Tool::Number => {

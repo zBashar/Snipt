@@ -578,6 +578,15 @@ fn in_place() -> std::result::Result<PathBuf, String> {
     if own.parent().is_some_and(|p| same(p, &home)) { Ok(own) } else { Err(format!("{} is not in {}", own.to_string_lossy(), home.to_string_lossy())) }
 }
 
+/// Does this shortcut lead into that folder? Its path stands in the file in old letters, in new ones, or in both.
+fn leads_to(link: &Path, folder: &Path) -> bool {
+    let Ok(file) = std::fs::read(link) else { return false };
+    let file = file.to_ascii_lowercase();
+    let path = folder.to_string_lossy().to_lowercase() + "\\";
+    let wide: Vec<u8> = path.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    [path.as_bytes(), &wide].iter().any(|p| file.windows(p.len()).any(|w| w == *p))
+}
+
 /// The person's half first, then the half for the whole PC.
 pub fn remove(all: bool) -> Done {
     in_place()?;
@@ -619,6 +628,13 @@ pub fn remove(all: bool) -> Done {
                 }
                 std::thread::sleep(std::time::Duration::from_millis(250));
             }
+        }
+    }
+    // Shortcuts the program made for this person and not the installer: they would lead nowhere from here on.
+    let desktop = unsafe { SHGetKnownFolderPath(&FOLDERID_Desktop, KF_FLAG_DEFAULT, None).ok().and_then(|p| { let said = p.to_string().ok(); CoTaskMemFree(Some(p.0 as *const _)); said }) };
+    for link in [Some(shortcut("APPDATA")), desktop.map(|d| PathBuf::from(d).join(format!("{}.lnk", name())))].into_iter().flatten() {
+        if leads_to(&link, &home) {
+            _ = std::fs::remove_file(&link);
         }
     }
     if elevated() { machine_remove() } else { as_administrator("/machine /remove /quiet") }

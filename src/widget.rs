@@ -61,7 +61,13 @@ pub const OWN_COLOUR: i32 = 60;
 pub const SHADE_FIRST: i32 = 61;
 /// The style from before the last choice.
 pub const UNDO: i32 = 64;
-const IDS: usize = 65;
+/// The settings: kept in a file, brought back, or as in the beginning. The last two want a second press.
+pub const BACKUP_SAVE: i32 = 65;
+pub const BACKUP_BRING: i32 = 66;
+pub const BACKUP_RESET: i32 = 67;
+/// The styles someone made.
+pub const MADE_FIRST: i32 = 68;
+const IDS: usize = 68 + crate::style::MADE;
 /// The timer that looks behind the menu again.
 const GLASS_TIMER: usize = 7;
 
@@ -89,7 +95,11 @@ const HELP: f32 = 40.0;
 const DELAY: f32 = 48.0;
 const ROW: f32 = 44.0;
 const FOOTER: f32 = 42.0;
-const ROWS: i32 = 13;
+/// A line of one word and a switch, and the room between two groups of lines.
+const SHORT: f32 = 38.0;
+const APART: f32 = 7.0;
+/// All lines of the settings: eleven of them, three short ones, five groups.
+const SETTINGS: f32 = 11.0 * ROW + 3.0 * SHORT + 4.0 * APART;
 const DISC: f32 = 124.0;
 pub const DONATE_LINK: &str = "https://github.com/sponsors/zBashar";
 const CLOSED: f32 = HEADER + 2.0 * TILE + VIDEO_ROW + HELP + DELAY;
@@ -102,6 +112,8 @@ pub struct Widget {
     pub open: bool,
     /// The settings show the page of the styles.
     pub styles: bool,
+    /// Which button waits for its second press.
+    sure: i32,
     /// The wheel as it was drawn last: its size, how light it is, the picture.
     disc: Option<(i32, Image)>,
     /// Where on the wheel the colour was taken: a black one alone no longer says which colour it came from.
@@ -166,6 +178,17 @@ fn wheel_picture(side: i32) -> Image {
 static WIDGET: Ui<Option<Box<Widget>>> = Ui::new(None);
 static LEFT_AT: Ui<u64> = Ui::new(0); // when the user last clicked away from it
 
+/// The name of a style. One that Dockt handed over before it was saved there has none yet.
+fn called(name: &str) -> &str {
+    if name.trim().is_empty() {
+        l(S::Unnamed)
+    } else if settings().arabic {
+        crate::tongue::arabic(name)
+    } else {
+        name
+    }
+}
+
 impl Widget {
     pub fn new(screen: Screen) -> Widget {
         Widget {
@@ -174,6 +197,7 @@ impl Widget {
             scale: 1.0,
             open: false,
             styles: false,
+            sure: NONE,
             disc: None,
             spot: (0.0, 0.0, 1.0),
             beside: false,
@@ -206,18 +230,18 @@ impl Widget {
 
     /// The size it has, or is on its way to.
     pub fn size(&self) -> Size {
-        Size { w: self.px(WIDTH), h: self.px(CLOSED + if self.open { ROWS as f32 * ROW + FOOTER } else { 0.0 }) }
+        Size { w: self.px(WIDTH), h: self.px(CLOSED + if self.open { SETTINGS + FOOTER } else { 0.0 }) }
     }
 
     /// What is drawn: the settings too while they are still folding away.
     fn drawn(&self) -> Size {
-        Size { w: self.px(WIDTH), h: self.px(CLOSED + if self.open || self.unfold.now > 0.0 { ROWS as f32 * ROW + FOOTER } else { 0.0 }) }
+        Size { w: self.px(WIDTH), h: self.px(CLOSED + if self.open || self.unfold.now > 0.0 { SETTINGS + FOOTER } else { 0.0 }) }
     }
 
     /// The size of the window at this very moment.
     fn shown(&self) -> Size {
         let closed = self.px(CLOSED);
-        let open = self.px(CLOSED + ROWS as f32 * ROW + FOOTER);
+        let open = self.px(CLOSED + SETTINGS + FOOTER);
         Size { w: self.px(WIDTH), h: closed + ((open - closed) as f32 * self.unfold.now).round() as i32 }
     }
 
@@ -301,6 +325,17 @@ impl Widget {
         }
     }
 
+    /// Where the first picture of a tool begins: what is seen of it stands at the edge everything else begins at.
+    fn first_sign(&self) -> i32 {
+        use crate::kit::Shape;
+        let bare = match crate::style::shape().shape {
+            Shape::Windows | Shape::Clear => 5.0,
+            Shape::Linux => 6.0,
+            _ => 0.0,
+        };
+        self.px(rules::EDGE - bare)
+    }
+
     fn icon_button(&mut self, r: Rect, icon: Icon, id: i32, active: bool) {
         let c = colours();
         let at = self.flip(r);
@@ -339,6 +374,20 @@ impl Widget {
         self.back.write(text, &words.shift(0, down), 12.5 * self.scale, ink, Align::Centre, Face::Ui, false);
     }
 
+    /// Buttons that each do something of their own: apart from one another, unlike the ones to choose between, which are joined.
+    fn apart(&mut self, area: Rect, all: &[(&str, i32, bool)]) {
+        let mut right = area.right;
+        for &(word, id, on) in all.iter().rev() {
+            let wide = self.apart_width(&[word]);
+            self.button(bx(right - wide, area.top, wide, area.h()), word, id, on, Face::Ui);
+            right -= wide + self.px(6.0);
+        }
+    }
+
+    fn apart_width(&self, words: &[&str]) -> i32 {
+        words.iter().map(|w| measure(w, rules::LABEL * self.scale, Face::Ui).w + self.px(16.0)).sum::<i32>() + self.px(6.0) * (words.len() as i32 - 1)
+    }
+
     fn pair(&mut self, area: Rect, first: &str, second: &str, second_on: bool, first_id: i32, second_id: i32) {
         let a = measure(first, rules::LABEL * self.scale, Face::Ui).w + self.px(20.0);
         let b = measure(second, rules::LABEL * self.scale, Face::Ui).w + self.px(20.0);
@@ -369,10 +418,20 @@ impl Widget {
         self.ring(track, id);
     }
 
+    /// The next group of lines begins: a little room, with a line in it. Within a group there is none.
+    fn group(&mut self, y: &mut i32) {
+        self.back.fill(&bx(self.px(rules::EDGE), *y + self.px(APART / 2.0), self.px(WIDTH - 2.0 * rules::EDGE), 1), colours().soft);
+        *y += self.px(APART);
+    }
+
     /// One line of the settings. Gives back where its control goes.
     fn row(&mut self, y: &mut i32, label: S, note: Option<&str>, id: i32, control_width: i32) -> Rect {
+        self.line(y, ROW, label, note, id, control_width)
+    }
+
+    fn line(&mut self, y: &mut i32, high: f32, label: S, note: Option<&str>, id: i32, control_width: i32) -> Rect {
         let c = colours();
-        let row = bx(0, *y, self.px(WIDTH), self.px(ROW));
+        let row = bx(0, *y, self.px(WIDTH), self.px(high));
         self.back.film(&row, self.px(3.0));
         if id != NONE {
             let lit = self.lit(id);
@@ -380,7 +439,6 @@ impl Widget {
                 self.back.wash(&bx(1, *y, row.w() - 2, row.h()), anim::blend(c.clear, c.raise, lit), self.px(4.0) - 1);
             }
         }
-        self.back.fill(&bx(self.px(rules::EDGE), *y, row.w() - self.px(2.0 * rules::EDGE), 1), c.soft);
         let text = self.flip(rect(self.px(rules::EDGE), *y, row.right - self.px(24.0) - if control_width != 0 { control_width } else { self.px(44.0) }, row.bottom));
         let side = if settings().arabic { Align::Right } else { Align::Left };
         if let Some(note) = note {
@@ -392,8 +450,9 @@ impl Widget {
         if id != NONE {
             self.zones.push((row, id)); // the whole row works, not just the switch
         }
-        let control = rect(self.px(rules::EDGE), *y + self.px(8.0), row.right - self.px(rules::EDGE), row.bottom - self.px(8.0));
-        *y += self.px(ROW);
+        let around = self.px((high - 28.0) / 2.0);
+        let control = rect(self.px(rules::EDGE), *y + around, row.right - self.px(rules::EDGE), row.bottom - around);
+        *y += self.px(high);
         control
     }
 
@@ -449,15 +508,16 @@ impl Widget {
         self.back.fill(&bx(0, header - 1, size.w, 1), c.rule);
 
         // Six tiles
-        // each column is as wide as its words ask, so that the last word keeps the same distance from the edge as the first picture
-        let (side, sign, space) = (self.px(10.0), self.px(28.0), self.px(6.0));
+        // each column is as wide as its words ask, with the same room between them; the first picture and the last word end
+        // where the name above and the switches below do
+        let (sign, space, first) = (self.px(28.0), self.px(6.0), self.first_sign());
         let mut columns = [0; 3];
         for (i, tile) in TILES.iter().enumerate() {
-            let all = 2 * side + sign + space + measure(l(tile.name), rules::LABEL * scale, Face::Ui).w;
-            columns[i % 3] = columns[i % 3].max(all);
+            columns[i % 3] = columns[i % 3].max(sign + space + measure(l(tile.name), rules::LABEL * scale, Face::Ui).w);
         }
-        let spare = size.w - columns.iter().sum::<i32>();
-        let ends = [columns[0] + spare / 2, columns[0] + columns[1] + spare, size.w];
+        let between = (size.w - first - self.px(rules::EDGE) - columns.iter().sum::<i32>()) / 2;
+        let begins = [first, first + columns[0] + between, first + columns[0] + columns[1] + 2 * between];
+        let ends = [begins[1] - between / 2, begins[2] - between / 2, size.w];
         let tile_height = self.px(TILE);
         let start = if arabic { Align::Right } else { Align::Left };
         for (i, tile) in TILES.iter().enumerate() {
@@ -477,10 +537,10 @@ impl Widget {
             if !lit {
                 self.back.film(&at, self.px(3.0));
             }
-            let icon = self.flip(bx(cell.left + side, y + (tile_height - sign) / 2, sign, sign));
+            let icon = self.flip(bx(begins[column as usize], y + (tile_height - sign) / 2, sign, sign));
             self.sign(&icon, tile.icon, tile.tint, over, lit);
             let lean = if anim::sliding() { (over * self.px(2.0) as f32).round() as i32 } else { 0 };
-            self.back.write(l(tile.name), &self.flip(rect(cell.left + side + sign + space + lean, y, cell.right - self.px(4.0), y + tile_height)), rules::LABEL * scale, if lit { c.accent_ink } else { c.ink }, start, Face::Ui, true);
+            self.back.write(l(tile.name), &self.flip(rect(begins[column as usize] + sign + space + lean, y, cell.right - self.px(4.0), y + tile_height)), rules::LABEL * scale, if lit { c.accent_ink } else { c.ink }, start, Face::Ui, true);
             if column != 0 && !loose {
                 self.back.fill(&self.flip(bx(left, y, 1, tile_height)), c.rule);
             }
@@ -507,7 +567,7 @@ impl Widget {
                 self.back.film(&row, inset - 1);
             }
             self.zones.push((row, VIDEO));
-            let icon = self.flip(bx(self.px(10.0), y + (video_height - self.px(28.0)) / 2, self.px(28.0), self.px(28.0)));
+            let icon = self.flip(bx(first, y + (video_height - self.px(28.0)) / 2, self.px(28.0), self.px(28.0)));
             let lit = if chosen { 0.0 } else if rolling { 1.0 } else { over };
             self.sign(&icon, if rolling { Icon::StopSquare } else { Icon::Video }, &ORANGE, lit, chosen);
             const LINES: [i32; 3] = [1080, 1440, 2160];
@@ -517,8 +577,8 @@ impl Widget {
             let total = widths.iter().sum::<i32>() - 2;
             let height = self.px(26.0);
             let mut left = size.w - self.px(rules::EDGE) - total;
-            self.back.say(l(if rolling { S::StopRecording } else { S::RecordVideo }), &self.flip(rect(self.px(46.0), y + self.px(6.0), left - self.px(6.0), y + self.px(27.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.ink }, start);
-            self.back.say(if settings().replace_snipping_tool { "Win+Shift+R" } else { "MP4, 60 fps" }, &self.flip(rect(self.px(46.0), y + self.px(25.0), left - self.px(6.0), y + self.px(43.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.muted }, start);
+            self.back.say(l(if rolling { S::StopRecording } else { S::RecordVideo }), &self.flip(rect(first + sign + space, y + self.px(6.0), left - self.px(6.0), y + self.px(27.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.ink }, start);
+            self.back.say(if settings().replace_snipping_tool { "Win+Shift+R" } else { "MP4, 60 fps" }, &self.flip(rect(first + sign + space, y + self.px(25.0), left - self.px(6.0), y + self.px(43.0))), rules::LABEL * scale, if chosen { c.accent_ink } else { c.muted }, start);
             if chosen {
                 // on the filled row the choices get a ground of their own, to be read on
                 self.back.block(&self.flip(bx(left, y + (video_height - height) / 2, total, height)), plate());
@@ -591,7 +651,47 @@ impl Widget {
         } else if size.h > self.px(CLOSED) {
             self.back.fill(&bx(0, y - 1, size.w, 1), c.rule);
             let s = settings().clone();
-            // first of all: which version this is, and a newer one, all in this line
+            // what taking a snip does; where it goes; how Snipt looks and starts; its versions; the rest
+            let trouble = |value: u32| app::hotkey_failed(value).then(|| l(S::KeyTaken));
+            let a = self.row(&mut y, S::Replace, Some(l(S::ReplaceNote)), REPLACE, 0);
+            self.toggle(a, s.replace_snipping_tool, REPLACE);
+            for (label, value, id) in [(S::CaptureKey, s.area_key, AREA_KEY), (S::WidgetKey, s.widget_key, WIDGET_KEY)] {
+                let a = self.row(&mut y, label, trouble(value), NONE, 0);
+                let now = self.recording == id;
+                let text = if now { l(S::PressKeys).to_string() } else { key_name(value) };
+                let width = self.px(96.0).max(measure(&text, rules::LABEL * scale, Face::Ui).w + self.px(20.0));
+                self.button(bx(a.right - width, a.top, width, a.h()), &text, id, now, if !now && value != 0 { Face::Mono } else { Face::Ui });
+            }
+            let a = self.row(&mut y, S::AfterSelecting, Some(l(if s.copy_right_away { S::CtrlTools } else { S::CtrlCopies })), NONE, 0);
+            self.pair(a, l(S::CopyNow), l(S::ShowTools), !s.copy_right_away, AFTER_COPY, AFTER_TOOLS);
+            self.group(&mut y);
+            let a = self.row(&mut y, S::SaveAs, Some(l(S::SaveAsNote)), NONE, 0);
+            self.pair(a, "PNG", "JPG", s.jpg, PNG, JPG);
+            let change = measure(l(S::Change), rules::LABEL * scale, Face::Ui).w + self.px(24.0);
+            let mut name: &str = &s.folder; // drop leading folders until it fits: the end of a path says the most
+            while measure(name, rules::LABEL * scale, Face::Ui).w > size.w - change - self.px(38.0) {
+                let begins = name.find(|ch| ch != '\\').unwrap_or(name.len());
+                let Some(slash) = name[begins..].find('\\') else { break };
+                name = &name[begins + slash + 1..];
+            }
+            let a = self.row(&mut y, S::Folder, Some(name), NONE, change);
+            self.button(bx(a.right - change, a.top, change, a.h()), l(S::Change), FOLDER, false, Face::Ui);
+            self.group(&mut y);
+            // The style has a page of its own
+            let own = crate::style::own().clone();
+            let name = format!("{}  {}", called(own.style().name), if arabic { "\u{2039}" } else { "\u{203A}" });
+            let wide = self.px(96.0).max(measure(&name, rules::LABEL * scale, Face::Ui).w + self.px(24.0));
+            let a = self.row(&mut y, S::Style, Some(l(if own.follow { S::StyleShared } else { S::StyleOwn })), NONE, wide);
+            self.button(bx(a.right - wide, a.top, wide, a.h()), &name, STYLE_PAGE, false, Face::Ui);
+            let a = self.line(&mut y, SHORT, S::StartWithWindows, None, START_UP, 0);
+            self.toggle(a, starts_with_windows(), START_UP);
+            // two separate switches: each is lit while its shortcut exists
+            let (one, two) = (l(S::StartMenu), l(S::Desktop));
+            let all = self.apart_width(&[one, two]);
+            let a = self.line(&mut y, SHORT, S::AddShortcut, None, NONE, all);
+            self.apart(a, &[(one, START_LINK, has_shortcut(Place::StartMenu)), (two, DESKTOP_LINK, has_shortcut(Place::Desktop))]);
+            self.group(&mut y);
+            // which version this is, and a newer one, all in this line
             let (ready, looking) = (app::update_is_ready(), app::update_is_coming());
             let act = l(if ready { S::Restart } else { S::CheckNow });
             let act_width = self.px(96.0).max(measure(act, rules::LABEL * scale, Face::Ui).w + self.px(20.0));
@@ -606,49 +706,16 @@ impl Widget {
             } else {
                 self.button(at, act, CHECK_UPDATE, ready, Face::Ui);
             }
-            let trouble = |value: u32| app::hotkey_failed(value).then(|| l(S::KeyTaken));
-            let a = self.row(&mut y, S::Replace, Some(l(S::ReplaceNote)), REPLACE, 0);
-            self.toggle(a, s.replace_snipping_tool, REPLACE);
-            for (label, value, id) in [(S::CaptureKey, s.area_key, AREA_KEY), (S::WidgetKey, s.widget_key, WIDGET_KEY)] {
-                let a = self.row(&mut y, label, trouble(value), NONE, 0);
-                let now = self.recording == id;
-                let text = if now { l(S::PressKeys).to_string() } else { key_name(value) };
-                let width = self.px(96.0).max(measure(&text, rules::LABEL * scale, Face::Ui).w + self.px(20.0));
-                self.button(bx(a.right - width, a.top, width, a.h()), &text, id, now, if !now && value != 0 { Face::Mono } else { Face::Ui });
-            }
-            let a = self.row(&mut y, S::AfterSelecting, Some(l(if s.copy_right_away { S::CtrlTools } else { S::CtrlCopies })), NONE, 0);
-            self.pair(a, l(S::CopyNow), l(S::ShowTools), !s.copy_right_away, AFTER_COPY, AFTER_TOOLS);
-            let a = self.row(&mut y, S::SaveAs, Some(l(S::SaveAsNote)), NONE, 0);
-            self.pair(a, "PNG", "JPG", s.jpg, PNG, JPG);
-            let change = measure(l(S::Change), rules::LABEL * scale, Face::Ui).w + self.px(24.0);
-            let mut name: &str = &s.folder; // drop leading folders until it fits: the end of a path says the most
-            while measure(name, rules::LABEL * scale, Face::Ui).w > size.w - change - self.px(38.0) {
-                let begins = name.find(|ch| ch != '\\').unwrap_or(name.len());
-                let Some(slash) = name[begins..].find('\\') else { break };
-                name = &name[begins + slash + 1..];
-            }
-            let a = self.row(&mut y, S::Folder, Some(name), NONE, change);
-            self.button(bx(a.right - change, a.top, change, a.h()), l(S::Change), FOLDER, false, Face::Ui);
-            // two separate switches: each is lit while its shortcut exists
-            let a = self.row(&mut y, S::AddShortcut, None, NONE, 0);
-            let one = measure(l(S::StartMenu), rules::LABEL * scale, Face::Ui).w + self.px(20.0);
-            let two = measure(l(S::Desktop), rules::LABEL * scale, Face::Ui).w + self.px(20.0);
-            self.track(bx(a.right - one - two + 1, a.top, one + two - 1, a.h()));
-            self.button(bx(a.right - one - two + 1, a.top, one, a.h()), l(S::StartMenu), START_LINK, has_shortcut(Place::StartMenu), Face::Ui);
-            self.button(bx(a.right - two, a.top, two, a.h()), l(S::Desktop), DESKTOP_LINK, has_shortcut(Place::Desktop), Face::Ui);
-            self.tracked = false;
-            let a = self.row(&mut y, S::AutoUpdate, None, AUTO_UPDATE, 0);
+            let a = self.line(&mut y, SHORT, S::AutoUpdate, None, AUTO_UPDATE, 0);
             self.toggle(a, s.auto_update, AUTO_UPDATE);
             let a = self.row(&mut y, S::TestVersions, Some(l(S::TestVersionsNote)), TEST_VERSIONS, 0);
             self.toggle(a, s.test_versions, TEST_VERSIONS);
-            let a = self.row(&mut y, S::StartWithWindows, None, START_UP, 0);
-            self.toggle(a, starts_with_windows(), START_UP);
-            // The style has a page of its own
-            let own = crate::style::own().clone();
-            let name = format!("{}  {}", own.style().name, if arabic { "\u{2039}" } else { "\u{203A}" });
-            let wide = self.px(96.0).max(measure(&name, rules::LABEL * scale, Face::Ui).w + self.px(24.0));
-            let a = self.row(&mut y, S::Style, Some(l(if own.follow { S::StyleShared } else { S::StyleOwn })), NONE, wide);
-            self.button(bx(a.right - wide, a.top, wide, a.h()), &name, STYLE_PAGE, false, Face::Ui);
+            self.group(&mut y);
+            let note = match self.sure { BACKUP_BRING => S::AgainBring, BACKUP_RESET => S::AgainReset, _ => S::BackupNote };
+            let words = [S::BackupSave, S::BackupBring, S::BackupReset].map(l);
+            let all = self.apart_width(&words);
+            let a = self.row(&mut y, S::Backup, Some(l(note)), NONE, all);
+            self.apart(a, &[(words[0], BACKUP_SAVE, false), (words[1], BACKUP_BRING, self.sure == BACKUP_BRING), (words[2], BACKUP_RESET, self.sure == BACKUP_RESET)]);
             // quiet: one row at the very end, nothing that pops up or reminds
             let donate = measure(l(S::Donate), 12.5 * scale, Face::Ui).w + self.px(12.0 + 16.0 + 6.0 + 12.0);
             let a = self.row(&mut y, S::Support, Some(l(S::SupportNote)), NONE, donate);
@@ -688,12 +755,30 @@ impl Widget {
         }
         y += top.h() + self.px(4.0);
 
-        let (card, high) = ((wide - 2 * edge - gap) / 2, self.px(46.0));
+        let (card, high) = ((wide - 2 * edge - 3 * gap) / 4, self.px(70.0));
         for i in 0..crate::kit::STYLES.len() as i32 {
-            let r = bx(edge + i % 2 * (card + gap), y + i / 2 * (high + gap), card, high);
-            self.style_card(r, i as usize, own.style().name == crate::kit::STYLES[i as usize].name);
+            let r = bx(edge + i % 4 * (card + gap), y + i / 4 * (high + gap), card, high);
+            let name = crate::kit::STYLES[i as usize].name;
+            self.style_card(r, STYLE_FIRST + i, &crate::style::one_of(name), own.worn().is_none() && own.look == name);
         }
-        y += 4 * (high + gap) + self.px(4.0);
+        y += 2 * (high + gap) + self.px(4.0);
+
+        // and the ones someone made, in Dockt or taken from another program
+        let made = crate::style::made();
+        if !made.is_empty() {
+            let line = bx(0, y, wide, self.px(26.0));
+            self.back.film(&line, self.px(3.0));
+            self.back.say(l(S::YourStyles), &self.flip(bx(edge, y, wide - 2 * edge, self.px(22.0))), rules::LABEL * scale, colours().muted, start);
+            y += self.px(26.0);
+            for (i, one) in made.iter().enumerate() {
+                let i = i as i32;
+                let mut its = crate::kit::Own::default();
+                its.chose_made(one, false);
+                let chosen = own.worn().is_some_and(|w| w.name == one.name);
+                self.style_card(bx(edge + i % 4 * (card + gap), y + i / 4 * (high + gap), card, high), MADE_FIRST + i, &its, chosen);
+            }
+            y += (made.len() as i32 + 3) / 4 * (high + gap) + self.px(4.0);
+        }
 
         // the wheel, and beside it what goes with it
         let c = colours();
@@ -762,55 +847,27 @@ impl Widget {
     }
 
     /// One style, small: its ground, corners, line, letters and colour.
-    fn style_card(&mut self, r: Rect, which: usize, chosen: bool) {
-        use crate::kit::Shape;
-        let style = &crate::kit::STYLES[which];
-        let id = STYLE_FIRST + which as i32;
-        let t = crate::style::look_of(style.name);
-        let at = self.flip(r);
-        let round = style.corners[0].min(15.0) * self.scale;
-        let solid = |c: crate::kit::Tint, on: u32| 0xFF000000 | c.over(on);
-        let ground = 0xFF000000 | t.under();
-        let line = if t.panel_line.a > 0.0 { solid(t.panel_line, t.under()) } else { ground };
+    fn style_card(&mut self, r: Rect, id: i32, own: &crate::kit::Own, chosen: bool) {
+        let (at, scale) = (self.flip(r), self.scale);
+        let name = r.bottom - self.px(20.0);
+        let tile = rect(at.left, at.top, at.right, name);
+        let look = crate::style::look_of(own);
+        let (wide, high) = (tile.w() as f32 / scale, tile.h() as f32 / scale);
+        let (all, letters) = crate::little::picture(own, &look, wide, high);
+        let (w, h, px) = crate::little::paint(&all, wide, high, scale);
+        let mut picture = Image::new(w as i32, h as i32);
+        picture.px = px;
+        let c = colours();
         let lit = self.lit(id);
-        if style.shape == Shape::Kashkool {
-            self.back.fill(&at.shift(self.px(3.0), self.px(3.0)), line); // its hard shadow
-        }
-        if chosen || self.focus == id {
-            let around = at.grow(self.px(3.0));
-            self.back.block_round(&around, colours().accent_edge, if round > 0.0 { round + self.px(3.0) as f32 } else { 0.0 });
-        }
-        let thick = (style.edge * self.scale).round().max(1.0);
-        self.back.block_round(&at, line, round);
-        self.back.block_round(&at.grow(-(thick as i32)), anim::blend(ground, solid(t.hover, t.under()), lit), (round - thick).max(0.0));
-        match style.shape {
-            Shape::Aero => {
-                let frame = at.grow(-1);
-                self.back.block_round(&frame, 0xFF000000 | t.sheet, round);
-                self.back.fill(&rect(frame.left + 2, frame.top + 1, frame.right - 2, frame.top + frame.h() / 2), 0x50FFFFFF);
-            }
-            Shape::Mac => {
-                for (i, light) in [0xFFFF5F57, 0xFFFEBC2E, 0xFF28C840].into_iter().enumerate() {
-                    let d = self.px(6.0);
-                    self.back.block_round(&self.flip(bx(r.left + self.px(8.0) + i as i32 * self.px(9.0), r.top + self.px(7.0), d, d)), light, d as f32 / 2.0);
-                }
-            }
-            Shape::Liquid | Shape::Clear => {
-                // the light along the upper edge
-                self.back.fill(&rect(at.left + round as i32, at.top + 1, at.right - round as i32, at.top + 2), 0x90FFFFFF);
-            }
-            _ => {}
-        }
-        // a mark in the colour the style wears
-        let dot = self.px(12.0);
-        let mark = self.flip(bx(r.right - self.px(12.0) - dot, r.top + (r.h() - dot) / 2, dot, dot));
-        let small = style.corners[1].min(6.0) * self.scale;
-        self.back.block_round(&mark, 0xFF000000 | t.accent_edge, small);
-        self.back.block_round(&mark.grow(-1), 0xFF000000 | t.accent, (small - 1.0).max(0.0));
-        let ink = if style.shape == Shape::Aero { solid(t.text, t.sheet) } else { solid(t.text, t.under()) };
-        let name = if style.capitals { style.name.to_uppercase() } else { style.name.to_string() } + if chosen { " \u{2713}" } else { "" };
-        let words = self.flip(rect(r.left + self.px(12.0), r.top + if style.shape == Shape::Mac { self.px(8.0) } else { 0 }, r.right - self.px(28.0), r.bottom));
-        self.back.write(&name, &words, if style.mono { 11.5 } else { 13.0 } * self.scale, ink, if settings().arabic { Align::Right } else { Align::Left }, if style.mono { Face::Mono } else { Face::Ui }, false);
+        // the line around it: thick around the one that is worn and the one the keyboard is on
+        let (line, thick) = if chosen { (c.accent_edge, 2.0) } else if self.focus == id { (c.ink, 2.0) } else { (anim::blend(c.line, c.ink, lit), 1.0) };
+        let t = self.px(thick).max(1);
+        self.back.fill(&tile.grow(t), line);
+        self.back.draw_image(&picture, &tile);
+        let aa = rect(tile.left + (letters.x * scale) as i32, tile.top + ((letters.y - letters.size * 1.2) * scale) as i32, tile.right, tile.top + ((letters.y + letters.size * 0.4) * scale) as i32);
+        self.back.write("Aa", &aa, letters.size * scale, 0xFF000000 | letters.ink, Align::Left, if letters.mono { Face::Mono } else { Face::Ui }, false);
+        let words = called(if own.worn().is_some() { own.style().name } else { &own.look }).to_string() + if chosen { " \u{2713}" } else { "" };
+        self.back.write(&words, &rect(at.left - self.px(3.0), name, at.right + self.px(3.0), at.bottom), 12.0 * scale, if chosen || lit > 0.5 { c.ink } else { c.muted }, Align::Centre, Face::Ui, false);
         self.zones.push((at, id));
     }
 
@@ -896,7 +953,7 @@ impl Widget {
 
     /// On a small screen at a high zoom level, shrink rather than run off the edge.
     pub fn fit_to(&mut self, on: &Screen) {
-        let tallest = CLOSED + ROWS as f32 * ROW + FOOTER + 16.0;
+        let tallest = CLOSED + SETTINGS + FOOTER + 16.0;
         self.scale = on.scale.min(on.work.h() as f32 / tallest);
     }
 
@@ -925,7 +982,7 @@ impl Widget {
     /// The part of the screen the menu can cover from where it is: folded, unfolded and everything between.
     fn glass_room(&self) -> Rect {
         let closed = Size { w: self.px(WIDTH), h: self.px(CLOSED) };
-        let open = Size { w: self.px(WIDTH), h: self.px(CLOSED + ROWS as f32 * ROW + FOOTER) };
+        let open = Size { w: self.px(WIDTH), h: self.px(CLOSED + SETTINGS + FOOTER) };
         place_at_home(&self.home, closed, &self.screen).join(&place_at_home(&self.home, open, &self.screen))
     }
 
@@ -953,6 +1010,9 @@ impl Widget {
 
     pub fn show(&mut self) {
         crate::style::follow(); // the style the programs share may be another one by now
+        if settings().hear() {
+            settings().save();
+        }
         round_window(self.hwnd, true);
         self.glass = None; // looked at afresh every time it comes
         self.place();
@@ -1013,6 +1073,7 @@ impl Widget {
             return;
         }
         let s = settings();
+        let sure = std::mem::replace(&mut self.sure, NONE) == id;
         match id {
             CLOSE => return dismiss_widget(),
             LINES_FIRST => s.video_lines = 1080,
@@ -1020,10 +1081,13 @@ impl Widget {
             START_LINK => set_shortcut(Place::StartMenu, !has_shortcut(Place::StartMenu)),
             DESKTOP_LINK => set_shortcut(Place::Desktop, !has_shortcut(Place::Desktop)),
             THEME => {
-                let own = crate::style::own().clone();
-                crate::style::choose(&own.look, own.colour, Some(!s.dark));
+                let own = crate::style::own();
+                crate::style::tune(own.colour, Some(!s.dark));
             }
-            LANGUAGE => s.arabic = !s.arabic,
+            LANGUAGE => {
+                s.arabic = !s.arabic;
+                crate::tongue::chose(if s.arabic { "ar" } else { "en" }, "Snipt", &mut s.language_seen);
+            }
             GEAR => {
                 self.open = !self.open;
                 self.styles = false;
@@ -1093,11 +1157,15 @@ impl Widget {
             }
             OWN_COLOUR => {
                 let own = crate::style::own().clone();
-                crate::style::choose(&own.look, None, own.dark);
+                crate::style::tune(None, own.dark);
             }
             SHADE_FIRST..=63 => {
-                let own = crate::style::own().clone();
-                crate::style::choose(&own.look, own.colour, [None, Some(false), Some(true)][(id - SHADE_FIRST) as usize]);
+                let own = crate::style::own();
+                crate::style::tune(own.colour, [None, Some(false), Some(true)][(id - SHADE_FIRST) as usize]);
+            }
+            MADE_FIRST.. => {
+                let Some(made) = crate::style::made().get((id - MADE_FIRST) as usize).cloned() else { return };
+                crate::style::choose_made(&made);
             }
             UNDO => {
                 if crate::style::before().is_none() {
@@ -1109,6 +1177,28 @@ impl Widget {
                 crate::style::universal();
                 settings().save();
                 crate::popups::show_toast_of(crate::popups::ToastKind::Done, l(S::MadeUniversal), l(S::MadeUniversalNote));
+                return self.refresh();
+            }
+            BACKUP_SAVE => {
+                let (kind, title, text) = if crate::backup::save() { (crate::popups::ToastKind::Done, S::BackupSaved, S::BackupSavedNote) } else { (crate::popups::ToastKind::Problem, S::BackupFailed, S::BackupFailedNote) };
+                crate::popups::show_toast_of(kind, l(title), l(text));
+                return self.refresh();
+            }
+            BACKUP_BRING | BACKUP_RESET => {
+                let from = crate::backup::newest();
+                if id == BACKUP_BRING && from.is_none() {
+                    crate::popups::show_toast_of(crate::popups::ToastKind::Problem, l(S::BackupNone), l(S::BackupNoneNote));
+                    return self.refresh();
+                }
+                if !sure {
+                    self.sure = id;
+                    return self.refresh();
+                }
+                if if id == BACKUP_RESET { crate::backup::reset() } else { from.is_some_and(|f| crate::backup::bring(&f)) } {
+                    app::cancel_capture();
+                    return app::run(Command::Restart, 0);
+                }
+                crate::popups::show_toast_of(crate::popups::ToastKind::Problem, l(S::BackupFailed), l(S::BackupFailedNote));
                 return self.refresh();
             }
             DONATE => {
@@ -1398,8 +1488,8 @@ impl Window for Widget {
                                 }
                             }
                         }
-                        // the cards of the styles stand two by two
-                        let below = self.focus + if vk == VK_UP { -2 } else { 2 };
+                        // the tiles of the styles stand in rows of four
+                        let below = self.focus + if vk == VK_UP { -4 } else { 4 };
                         if (vk == VK_UP || vk == VK_DOWN) && (STYLE_FIRST..WHEEL).contains(&self.focus) && (STYLE_FIRST..WHEEL).contains(&below) {
                             self.focus = below;
                         } else if count > 0 {
