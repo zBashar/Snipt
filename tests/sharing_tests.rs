@@ -206,6 +206,22 @@ fn test_hiding() {
     rig.overlay.key_down('X' as u32, false, false);
     check!(asked.borrow().0 == 4); // it can be asked again
 
+    // the answer comes, and Ctrl+Z is pressed, while an arrow is being drawn: the arrow stays the one under the pointer
+    rig.overlay.key_down('A' as u32, false, false);
+    rig.overlay.drag(point(300, 300), false);
+    rig.overlay.down(point(300, 300));
+    rig.overlay.drag(point(350, 320), false);
+    rig.overlay.hide(&PrivateAreas { missing: false, ticket: number(), areas: vec![bx(11, 100, 300, 24)] });
+    rig.overlay.key_down('Z' as u32, true, false);
+    rig.overlay.drag(point(400, 340), false);
+    rig.overlay.up(point(400, 340), false);
+    let kinds: Vec<Tool> = rig.overlay.shapes.iter().map(|s| s.kind).collect();
+    check!(kinds == [Tool::Blur, Tool::Arrow] && rig.overlay.shapes[0].points[1].x == 161.0 + 311.0 && rig.overlay.shapes[1].points[1].x == 400.0);
+
+    // an emoji is one sign for the caret, whatever it is made of
+    let words: Vec<u16> = "a👍🏽b👩‍💻".encode_utf16().collect();
+    check!(step_over(&words, 1, true) == 5 && step_over(&words, 5, false) == 1 && step_over(&words, 6, true) == words.len() && step_over(&words, words.len(), false) == 6 && step_over(&words, 0, false) == 0);
+
     // The real thing: words on a picture, found by the reader in Windows
     let answers = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), windows::core::w!("STATIC"), windows::core::w!("answers"), WS_POPUP, 0, 0, 1, 1, None, None, None, None).unwrap_or_default() };
     let page = crop(&desktop(1600, 900, 1.0), bx(140, 90, 860, 520)).map(ImageRef::new).unwrap();

@@ -209,6 +209,32 @@ fn pixels(r: &Rect) -> i64 {
     r.w() as i64 * r.h() as i64
 }
 
+/// The next place for the caret in a text: never into the middle of a sign that Windows writes as two halves, as an emoji is,
+/// and past what belongs to the sign before it (skin colours, the joiner between people of a family).
+pub fn step_over(text: &[u16], from: usize, forward: bool) -> usize {
+    let from = from.min(text.len());
+    // Can the caret stand before this place?
+    let stands = |at: usize| {
+        if at == 0 || at >= text.len() {
+            return true;
+        }
+        let (before, here) = (text[at - 1], text[at]);
+        let half = (0xDC00..0xE000).contains(&here) && (0xD800..0xDC00).contains(&before);
+        let skin = here == 0xD83C && text.get(at + 1).is_some_and(|c| (0xDFFB..=0xDFFF).contains(c));
+        !(half || skin || here == 0xFE0F || here == 0x200D || (before == 0x200D && here >= 0x2000))
+    };
+    let mut at = from;
+    loop {
+        if if forward { at >= text.len() } else { at == 0 } {
+            return at;
+        }
+        at = if forward { at + 1 } else { at - 1 };
+        if stands(at) {
+            return at;
+        }
+    }
+}
+
 impl Overlay {
     pub fn new(mode: Mode, done: Done) -> Overlay {
         Overlay {
@@ -1264,11 +1290,7 @@ impl Overlay {
             } else if vk == LEFT || vk == RIGHT {
                 let forward = (vk == RIGHT) != reads_right_to_left_wide(&self.shapes[e].text);
                 self.change(|o| {
-                    if forward {
-                        o.caret = (o.caret + 1).min(length);
-                    } else if o.caret > 0 {
-                        o.caret -= 1;
-                    }
+                    o.caret = step_over(&o.shapes[e].text, o.caret, forward);
                     o.caret_on = true;
                 });
             } else if vk == VK_HOME.0 as u32 {
@@ -1276,7 +1298,10 @@ impl Overlay {
             } else if vk == VK_END.0 as u32 {
                 self.change(|o| o.caret = length);
             } else if vk == DELETE && self.caret < length {
-                self.change(|o| _ = o.shapes[e].text.remove(o.caret));
+                self.change(|o| {
+                    let end = step_over(&o.shapes[e].text, o.caret, true);
+                    o.shapes[e].text.drain(o.caret..end);
+                });
             }
             if !command {
                 return true;
@@ -1452,10 +1477,9 @@ impl Overlay {
                 if o.caret == 0 {
                     return;
                 }
-                let text = &mut o.shapes[e].text;
-                let n = if o.caret > 1 && (0xDC00..0xE000).contains(&text[o.caret - 1]) { 2 } else { 1 };
-                text.drain(o.caret - n..o.caret);
-                o.caret -= n;
+                let start = step_over(&o.shapes[e].text, o.caret, false);
+                o.shapes[e].text.drain(start..o.caret);
+                o.caret = start;
             });
         }
         if c == 22 && unsafe { OpenClipboard(Some(self.hwnd)) }.is_ok() {
@@ -1531,7 +1555,7 @@ impl Overlay {
     }
 
     fn set_colour(&mut self, index: usize) {
-        if self.selected >= 0 {
+        if self.selected >= 0 && self.shapes[self.selected as usize].colour != SWATCHES[index] {
             self.checkpoint();
         }
         self.change(|o| {
@@ -1550,7 +1574,8 @@ impl Overlay {
     }
 
     fn set_size(&mut self, index: usize) {
-        if index == self.size && self.selected < 0 {
+        // nothing to change is nothing to undo either
+        if index == self.size && self.shapes.get(self.selected as usize).is_none_or(|s| s.size == self.size_of(s.kind)) {
             return;
         }
         if self.selected >= 0 {
@@ -1661,6 +1686,8 @@ impl Overlay {
                 fresh.push(r);
             }
         }
+        // Drawing went on while Snipt was looking: the shape under the pointer stays the last one, and the covers go below it.
+        let drawing = (self.grab == Grab::DrawNew).then(|| self.shapes.pop()).flatten();
         if !fresh.is_empty() {
             self.checkpoint();
         }
@@ -1680,6 +1707,7 @@ impl Overlay {
                 o.shapes.push(s);
                 o.dirty_area(*r);
             }
+            o.shapes.extend(drawing);
             if o.framing {
                 o.compose();
             }
@@ -1736,7 +1764,8 @@ impl Overlay {
     }
 
     fn travel(&mut self, back: bool) {
-        if (if back { &self.past } else { &self.future }).is_empty() {
+        // while something is being drawn the last shape is the one under the pointer: it must stay that one
+        if self.grab == Grab::DrawNew || (if back { &self.past } else { &self.future }).is_empty() {
             return;
         }
         self.change(|o| {
