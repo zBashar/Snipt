@@ -144,9 +144,14 @@ Check (Wait { (Running) -ge 1 } 15) "the program runs again afterwards"
 Check (Wait { Away } 15) "with the taskbar of Windows away"
 Check (Test-Path "$own\mine.txt") "the settings folder is as it was"
 if (-not $OwnStart) { Check ($null -eq (Started)) "someone who turned off starting with Windows keeps it off" }
+foreach ($k in 1..20) { if (@(Get-ChildItem $home_).Count -le 2) { break }; Start-Sleep -Milliseconds 250 } # the program that starts again clears them away
 Check (@(Get-ChildItem $home_).Count -eq 2) "no old files are left lying: $((Get-ChildItem $home_).Name -join ', ')"
 
 # ---- removing, with the program running
+# shortcuts of the person's own that lead to the program go with it
+$owns = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\$Name.lnk"; $desk = "$([Environment]::GetFolderPath('Desktop'))\$Name.lnk"
+Check (-not (Test-Path $owns)) "the Start menu has the program once and not twice"
+foreach ($l in $owns, $desk) { $made = (New-Object -ComObject WScript.Shell).CreateShortcut($l); $made.TargetPath = "$home_\$Exe"; $made.Save() }
 Start-Process $remover
 Check (Wait { (Asking) -ne 0 }) "the uninstaller opens"
 Start-Sleep 1; Shot "remove asks"
@@ -162,6 +167,7 @@ Check (Wait { (Asking) -eq 0 }) "the uninstaller closes"
 Check (Wait { -not (Test-Path $home_) } 20) "the folder of the program is gone"
 Check ($null -eq (Listed "DisplayName")) "Settings > Apps no longer lists it"
 Check (-not (Test-Path $link)) "the Start menu no longer has it"
+Check (-not (Test-Path $owns) -and -not (Test-Path $desk)) "nor does a shortcut of the person's own lead nowhere"
 Check (-not (Task) -and -not (Early)) "the tasks are gone"
 Check (@(Get-Process $proc -ErrorAction SilentlyContinue).Count -eq 0) "nothing of it runs"
 Check (Test-Path "$own\mine.txt") "the settings stay, because nobody asked to remove them"

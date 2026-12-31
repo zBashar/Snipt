@@ -176,7 +176,13 @@ static LEFT_AT: Ui<u64> = Ui::new(0); // when the user last clicked away from it
 
 /// The name of a style. One that Dockt handed over before it was saved there has none yet.
 fn called(name: &str) -> &str {
-    if name.trim().is_empty() { l(S::Unnamed) } else { name }
+    if name.trim().is_empty() {
+        l(S::Unnamed)
+    } else if settings().arabic {
+        crate::tongue::arabic(name)
+    } else {
+        name
+    }
 }
 
 impl Widget {
@@ -713,13 +719,13 @@ impl Widget {
         }
         y += top.h() + self.px(4.0);
 
-        let (card, high) = ((wide - 2 * edge - gap) / 2, self.px(46.0));
+        let (card, high) = ((wide - 2 * edge - 3 * gap) / 4, self.px(70.0));
         for i in 0..crate::kit::STYLES.len() as i32 {
-            let r = bx(edge + i % 2 * (card + gap), y + i / 2 * (high + gap), card, high);
+            let r = bx(edge + i % 4 * (card + gap), y + i / 4 * (high + gap), card, high);
             let name = crate::kit::STYLES[i as usize].name;
             self.style_card(r, STYLE_FIRST + i, &crate::style::one_of(name), own.worn().is_none() && own.look == name);
         }
-        y += 4 * (high + gap) + self.px(4.0);
+        y += 2 * (high + gap) + self.px(4.0);
 
         // and the ones someone made, in Dockt or taken from another program
         let made = crate::style::made();
@@ -733,9 +739,9 @@ impl Widget {
                 let mut its = crate::kit::Own::default();
                 its.chose_made(one, false);
                 let chosen = own.worn().is_some_and(|w| w.name == one.name);
-                self.style_card(bx(edge + i % 2 * (card + gap), y + i / 2 * (high + gap), card, high), MADE_FIRST + i, &its, chosen);
+                self.style_card(bx(edge + i % 4 * (card + gap), y + i / 4 * (high + gap), card, high), MADE_FIRST + i, &its, chosen);
             }
-            y += (made.len() as i32 + 1) / 2 * (high + gap) + self.px(4.0);
+            y += (made.len() as i32 + 3) / 4 * (high + gap) + self.px(4.0);
         }
 
         // the wheel, and beside it what goes with it
@@ -806,53 +812,26 @@ impl Widget {
 
     /// One style, small: its ground, corners, line, letters and colour.
     fn style_card(&mut self, r: Rect, id: i32, own: &crate::kit::Own, chosen: bool) {
-        use crate::kit::Shape;
-        let style = own.style();
-        let t = crate::style::look_of(own);
-        let at = self.flip(r);
-        let round = style.corners[0].min(15.0) * self.scale;
-        let solid = |c: crate::kit::Tint, on: u32| 0xFF000000 | c.over(on);
-        let ground = 0xFF000000 | t.under();
-        let line = if t.panel_line.a > 0.0 { solid(t.panel_line, t.under()) } else { ground };
+        let (at, scale) = (self.flip(r), self.scale);
+        let name = r.bottom - self.px(20.0);
+        let tile = rect(at.left, at.top, at.right, name);
+        let look = crate::style::look_of(own);
+        let (wide, high) = (tile.w() as f32 / scale, tile.h() as f32 / scale);
+        let (all, letters) = crate::little::picture(own, &look, wide, high);
+        let (w, h, px) = crate::little::paint(&all, wide, high, scale);
+        let mut picture = Image::new(w as i32, h as i32);
+        picture.px = px;
+        let c = colours();
         let lit = self.lit(id);
-        if style.shape == Shape::Kashkool {
-            self.back.fill(&at.shift(self.px(3.0), self.px(3.0)), line); // its hard shadow
-        }
-        if chosen || self.focus == id {
-            let around = at.grow(self.px(3.0));
-            self.back.block_round(&around, colours().accent_edge, if round > 0.0 { round + self.px(3.0) as f32 } else { 0.0 });
-        }
-        let thick = (style.edge.min(4.0) * self.scale).round().max(1.0);
-        self.back.block_round(&at, line, round);
-        self.back.block_round(&at.grow(-(thick as i32)), anim::blend(ground, solid(t.hover, t.under()), lit), (round - thick).max(0.0));
-        match style.shape {
-            Shape::Aero => {
-                let frame = at.grow(-1);
-                self.back.block_round(&frame, 0xFF000000 | t.sheet, round);
-                self.back.fill(&rect(frame.left + 2, frame.top + 1, frame.right - 2, frame.top + frame.h() / 2), 0x50FFFFFF);
-            }
-            Shape::Mac => {
-                for (i, light) in [0xFFFF5F57, 0xFFFEBC2E, 0xFF28C840].into_iter().enumerate() {
-                    let d = self.px(6.0);
-                    self.back.block_round(&self.flip(bx(r.left + self.px(8.0) + i as i32 * self.px(9.0), r.top + self.px(7.0), d, d)), light, d as f32 / 2.0);
-                }
-            }
-            Shape::Liquid | Shape::Clear => {
-                // the light along the upper edge
-                self.back.fill(&rect(at.left + round as i32, at.top + 1, at.right - round as i32, at.top + 2), 0x90FFFFFF);
-            }
-            _ => {}
-        }
-        // a mark in the colour the style wears
-        let dot = self.px(12.0);
-        let mark = self.flip(bx(r.right - self.px(12.0) - dot, r.top + (r.h() - dot) / 2, dot, dot));
-        let small = style.corners[1].min(6.0) * self.scale;
-        self.back.block_round(&mark, 0xFF000000 | t.accent_edge, small);
-        self.back.block_round(&mark.grow(-1), 0xFF000000 | t.accent, (small - 1.0).max(0.0));
-        let ink = if style.shape == Shape::Aero { solid(t.text, t.sheet) } else { solid(t.text, t.under()) };
-        let name = if style.capitals { called(style.name).to_uppercase() } else { called(style.name).to_string() } + if chosen { " \u{2713}" } else { "" };
-        let words = self.flip(rect(r.left + self.px(12.0), r.top + if style.shape == Shape::Mac { self.px(8.0) } else { 0 }, r.right - self.px(28.0), r.bottom));
-        self.back.write(&name, &words, if style.mono { 11.5 } else { 13.0 } * self.scale, ink, if settings().arabic { Align::Right } else { Align::Left }, if style.mono { Face::Mono } else { Face::Ui }, false);
+        // the line around it: thick around the one that is worn and the one the keyboard is on
+        let (line, thick) = if chosen { (c.accent_edge, 2.0) } else if self.focus == id { (c.ink, 2.0) } else { (anim::blend(c.line, c.ink, lit), 1.0) };
+        let t = self.px(thick).max(1);
+        self.back.fill(&tile.grow(t), line);
+        self.back.draw_image(&picture, &tile);
+        let aa = rect(tile.left + (letters.x * scale) as i32, tile.top + ((letters.y - letters.size * 1.2) * scale) as i32, tile.right, tile.top + ((letters.y + letters.size * 0.4) * scale) as i32);
+        self.back.write("Aa", &aa, letters.size * scale, 0xFF000000 | letters.ink, Align::Left, if letters.mono { Face::Mono } else { Face::Ui }, false);
+        let words = called(if own.worn().is_some() { own.style().name } else { &own.look }).to_string() + if chosen { " \u{2713}" } else { "" };
+        self.back.write(&words, &rect(at.left - self.px(3.0), name, at.right + self.px(3.0), at.bottom), 12.0 * scale, if chosen || lit > 0.5 { c.ink } else { c.muted }, Align::Centre, Face::Ui, false);
         self.zones.push((at, id));
     }
 
@@ -995,6 +974,9 @@ impl Widget {
 
     pub fn show(&mut self) {
         crate::style::follow(); // the style the programs share may be another one by now
+        if settings().hear() {
+            settings().save();
+        }
         round_window(self.hwnd, true);
         self.glass = None; // looked at afresh every time it comes
         self.place();
@@ -1066,7 +1048,10 @@ impl Widget {
                 let own = crate::style::own();
                 crate::style::tune(own.colour, Some(!s.dark));
             }
-            LANGUAGE => s.arabic = !s.arabic,
+            LANGUAGE => {
+                s.arabic = !s.arabic;
+                crate::tongue::chose(if s.arabic { "ar" } else { "en" }, "Snipt", &mut s.language_seen);
+            }
             GEAR => {
                 self.open = !self.open;
                 self.styles = false;
@@ -1467,8 +1452,8 @@ impl Window for Widget {
                                 }
                             }
                         }
-                        // the cards of the styles stand two by two
-                        let below = self.focus + if vk == VK_UP { -2 } else { 2 };
+                        // the tiles of the styles stand in rows of four
+                        let below = self.focus + if vk == VK_UP { -4 } else { 4 };
                         if (vk == VK_UP || vk == VK_DOWN) && (STYLE_FIRST..WHEEL).contains(&self.focus) && (STYLE_FIRST..WHEEL).contains(&below) {
                             self.focus = below;
                         } else if count > 0 {

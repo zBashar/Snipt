@@ -342,6 +342,11 @@ pub fn sweep_old_versions() {
 pub fn installed() -> bool {
     static KNOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *KNOWN.get_or_init(|| unsafe {
+        // Where its installer puts it, whoever runs it: with every right on the PC a folder in Program Files can be written to.
+        let home = std::env::var("ProgramFiles").unwrap_or_default() + "\\Snipt";
+        if folder_of(&exe_path()).eq_ignore_ascii_case(&home) && exists(&format!("{home}\\Uninstall.exe")) {
+            return true;
+        }
         let probe = format!("{}\\snipt-{}.tmp", folder_of(&exe_path()), GetCurrentProcessId());
         match CreateFileW(PCWSTR(wide(&probe).as_ptr()), GENERIC_WRITE.0, FILE_SHARE_MODE(0), None, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, None) {
             Ok(file) => {

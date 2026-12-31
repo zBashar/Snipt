@@ -20,18 +20,14 @@ struct Factories {
     wic: Option<IWICImagingFactory>,
     fonts: Option<IDWriteFontCollection1>,
     ui_family: Vec<u16>,
-    /// The heavier cut, and its name.
-    heavy: Option<(IDWriteFontCollection1, Vec<u16>)>,
     round: Option<ID2D1StrokeStyle>,
     icons: [Option<ID2D1PathGeometry>; ICON_COUNT],
     wordmark: Option<(ID2D1PathGeometry, ID2D1PathGeometry, ID2D1PathGeometry, ID2D1StrokeStyle)>,
 }
-static FACTORIES: Ui<Factories> = Ui::new(Factories { d2d: None, dwrite: None, wic: None, fonts: None, ui_family: Vec::new(), heavy: None, round: None, icons: [const { None }; ICON_COUNT], wordmark: None });
+static FACTORIES: Ui<Factories> = Ui::new(Factories { d2d: None, dwrite: None, wic: None, fonts: None, ui_family: Vec::new(), round: None, icons: [const { None }; ICON_COUNT], wordmark: None });
 
-/// Readex Pro is stored inside the exe, so nothing has to be installed for it to show.
+/// Readex Pro, for the Kashkool style, is stored inside the exe, so nothing has to be installed for it to show.
 static READEX: &[u8] = include_bytes!("../res/ReadexPro-Medium-subset.ttf");
-/// A step heavier, for words that stand on liquid glass.
-static READEX_HEAVY: &[u8] = include_bytes!("../res/ReadexPro-SemiBold-subset.ttf");
 
 pub fn d2d() -> ID2D1Factory {
     let f = FACTORIES.get();
@@ -81,7 +77,6 @@ pub fn dwrite() -> IDWriteFactory5 {
             f.fonts = Some(fonts);
             f.ui_family = name;
         }
-        f.heavy = made.as_ref().and_then(|d| load_font(d, READEX_HEAVY));
         f.dwrite = made;
     }
     f.dwrite.clone().expect("DirectWrite")
@@ -151,14 +146,15 @@ pub fn layout_wide(text: &[u16], size: f32, face: Face, max_width: f32, wrap: bo
     let (face, size) = if terminal { (Face::Mono, size * 0.92) } else { (face, size) };
     let ui = face == Face::Ui;
     // a step heavier where the style asks for it, so that the words hold over whatever shows through
-    let heavy = if ui && style.weights[0] >= 600 { f.heavy.as_ref() } else { None };
-    let (fonts, family) = heavy.map_or((f.fonts.as_ref(), &f.ui_family), |h| (Some(&h.0), &h.1));
+    let heavy = style.weights[0] >= 600;
+    // Windows' own letters in every style but Kashkool's, as in Dockt, Kept and Typt
+    let own = if ui && style.shape == crate::kit::Shape::Kashkool { f.fonts.as_ref() } else { None };
     unsafe {
         let format = factory
             .CreateTextFormat(
-                if ui { PCWSTR(family.as_ptr()) } else { w!("Consolas") },
-                if ui { fonts.and_then(|c| c.cast::<IDWriteFontCollection>().ok()) } else { None }.as_ref(),
-                if heavy.is_some() { DWRITE_FONT_WEIGHT_SEMI_BOLD } else if ui { DWRITE_FONT_WEIGHT_MEDIUM } else { DWRITE_FONT_WEIGHT_NORMAL },
+                if own.is_some() { PCWSTR(f.ui_family.as_ptr()) } else if ui { w!("Segoe UI") } else { w!("Consolas") },
+                own.and_then(|c| c.cast::<IDWriteFontCollection>().ok()).as_ref(),
+                if own.is_some() { DWRITE_FONT_WEIGHT_MEDIUM } else if ui && heavy { DWRITE_FONT_WEIGHT_SEMI_BOLD } else { DWRITE_FONT_WEIGHT_NORMAL },
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
                 size,

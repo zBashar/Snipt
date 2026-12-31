@@ -778,9 +778,11 @@ fn test_settings() {
     s.folder = "D:\\صور\\Zrzuty łódź".to_string();
     (s.arabic, s.jpg) = (true, true);
     s.area_key = key('4' as u16, 2 | 4);
+    snipt::style::own().chose("Aero", Some(0x2EC4B6), Some(true), false);
     s.save();
     *s = before.clone();
     s.load();
+    check!(snipt::style::own().look == "Aero" && snipt::style::own().colour == Some(0x2EC4B6)); // a colour of one's own is kept
     check!(s.folder == "D:\\صور\\Zrzuty łódź");
     check!(s.arabic && s.jpg && s.area_key == key('4' as u16, 2 | 4));
     *s = before;

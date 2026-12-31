@@ -733,7 +733,11 @@ fn name_of(c: Command) -> S {
 
 pub fn run(command: Command, delay: i32) {
     let main = main_window();
-    if crate::style::follow() {
+    let spoken = settings().hear();
+    if spoken {
+        settings().save();
+    }
+    if crate::style::follow() || spoken {
         look_changed(); // another program changed the style they share
     }
     if command == Command::None {

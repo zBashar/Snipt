@@ -45,6 +45,8 @@ pub struct Settings {
     /// The style, shared with Dockt, Kept and Typt. `dark` and `glass` follow from it. See `style.rs`.
     pub kit: Option<crate::kit::Own>,
     pub arabic: bool,
+    /// The last choice of a language taken over from Dockt, Kept or Typt. See `tongue.rs`.
+    pub language_seen: u64,
     /// 1080, 1440 or 2160; 0 until chosen, which means whatever suits the screen.
     pub video_lines: i32,
     pub video_pc_sound: bool,
@@ -85,6 +87,7 @@ static SETTINGS: Ui<Settings> = Ui::new(Settings {
     glass: true,
     kit: None,
     arabic: false,
+    language_seen: 0,
     video_lines: 0,
     video_pc_sound: true,
     video_mic: false,
@@ -176,10 +179,12 @@ impl Settings {
         }
         let on = |name: &str, fallback: bool| read_int(name, fallback as i32) != 0;
         self.arabic = on("arabic", unsafe { GetUserDefaultUILanguage() } & 0x3FF == 0x01); // LANG_ARABIC
+        self.language_seen = read_text("languageSeen").trim().parse().unwrap_or(0);
+        self.hear();
         let own = crate::style::own();
-        for name in ["kit_style", "kit_style_tone", "kit_style_dark", "kit_style_follow", "kit_style_seen", "kit_style_made"] {
+        for name in ["kit_style", "kit_style_tone", "kit_style_colour", "kit_style_dark", "kit_style_follow", "kit_style_seen", "kit_style_made"] {
             let value = read_text(name);
-            if name != "kit_style" || !value.trim().is_empty() {
+            if !matches!(name, "kit_style" | "kit_style_colour") || !value.trim().is_empty() {
                 own.line(name, &value);
             }
         }
@@ -212,6 +217,17 @@ impl Settings {
         }
     }
 
+    /// Takes over the language someone chose in Dockt, Kept or Typt since Snipt looked last. True: Snipt speaks another one now.
+    pub fn hear(&mut self) -> bool {
+        let Some(language) = crate::tongue::news(&mut self.language_seen) else { return false };
+        let was = self.arabic;
+        self.arabic = match language {
+            "" => (unsafe { GetUserDefaultUILanguage() }) & 0x3FF == 0x01,
+            other => other == "ar",
+        };
+        self.arabic != was
+    }
+
     pub fn save(&self) {
         if NEVER_SAVE.load(Ordering::Relaxed) {
             return;
@@ -229,6 +245,7 @@ impl Settings {
             let put_text = |name: &str, value: &str| _ = WritePrivateProfileStringW(w!("snipt"), PCWSTR(wide(name).as_ptr()), PCWSTR(wide(value).as_ptr()), file);
             let put = |name: &str, value: i32| put_text(name, &value.to_string());
             put("arabic", self.arabic as i32);
+            put_text("languageSeen", &self.language_seen.to_string());
             if self.kit.is_some() {
                 let own = crate::style::own();
                 for line in own.lines().lines() {

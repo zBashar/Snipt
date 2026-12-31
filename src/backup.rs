@@ -10,7 +10,7 @@ use windows::core::PCWSTR;
 const NAME: &str = "Snipt backup ";
 
 /// What belongs to this PC and this copy of Snipt, and does not travel with the settings.
-const OWN: [&str; 5] = ["exe", "ran", "lastCheck", "historyFrom", "tips"];
+const OWN: [&str; 6] = ["exe", "ran", "lastCheck", "historyFrom", "tips", "languageSeen"];
 /// What a reset leaves alone: the language, and which versions are offered.
 const STAYS: [&str; 2] = ["arabic", "testVersions"];
 
