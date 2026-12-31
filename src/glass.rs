@@ -11,8 +11,11 @@ use crate::capture::{PRETEND_SCREEN, grab_plain};
 use crate::lens::Behind;
 use crate::settings::settings;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, GetWindowRgnBox, RGN_OR, SetWindowRgn};
+use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GWL_EXSTYLE, GetClassNameW, GetWindowLongW, IsIconic, IsWindowVisible, WS_EX_TRANSPARENT};
+use windows::core::BOOL;
 
 /// Set when Windows refused to keep a window out of pictures of the screen (before Windows 10 of 2020). Glass would
 /// then show the window inside itself, so it stays off.
@@ -51,7 +54,11 @@ pub enum Ground {
 }
 
 impl Ground {
-    pub fn new(seen: &Image, scale: f32) -> Ground {
+    /// `covered`: another window lies there, not only the desktop.
+    pub fn new(seen: &Image, scale: f32, covered: bool) -> Ground {
+        if covered && crate::style::look().back == 5 {
+            return Ground::Frost(veiled(seen));
+        }
         if liquid() { Ground::Liquid(Box::new((Behind::new(seen.px.clone(), seen.w.max(0) as usize, seen.h.max(0) as usize, scale), None))) } else { Ground::Frost(frost(seen, scale)) }
     }
 
@@ -175,10 +182,67 @@ pub fn seen(area: Rect) -> Option<ImageRef> {
     grab_plain(area).map(ImageRef::new)
 }
 
+/// Does anything lie between this part of the screen and the desktop? Windows, and also cards that lie on the desktop:
+/// whatever has words of its own. What no press ever meets (shadows, veils) does not count. Only Clear asks. As in Typt.
+pub fn covered(part: &Rect) -> bool {
+    struct Look {
+        part: Rect,
+        found: bool,
+    }
+    unsafe extern "system" fn each(window: HWND, to: LPARAM) -> BOOL {
+        unsafe {
+            let look = &mut *(to.0 as *mut Look);
+            let mut class = [0u16; 32];
+            let length = GetClassNameW(window, &mut class) as usize;
+            let class = String::from_utf16_lossy(&class[..length]);
+            if class == "Progman" {
+                return false.into(); // the desktop itself: nothing is under it
+            }
+            if class == "WorkerW" || !IsWindowVisible(window).as_bool() || IsIconic(window).as_bool() || GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT.0 != 0 {
+                return true.into();
+            }
+            let mut cloaked = 0u32;
+            _ = DwmGetWindowAttribute(window, DWMWA_CLOAKED, &mut cloaked as *mut _ as *mut _, 4);
+            if cloaked != 0 || crate::widget::own_window(window) {
+                return true.into();
+            }
+            let mut r = window_rect(window);
+            // cut to a shape: only that is there
+            let mut cut = RECT::default();
+            if GetWindowRgnBox(window, &mut cut).0 != 0 {
+                r = rect(r.left + cut.left, r.top + cut.top, r.left + cut.right, r.top + cut.bottom);
+            }
+            let both = r.clip(&look.part);
+            look.found = both.w() > 10 && both.h() > 10; // a few pixels are the border that cannot be seen
+            (!look.found).into()
+        }
+    }
+    if crate::style::look().back != 5 {
+        return false;
+    }
+    if PRETEND_SCREEN.load(Relaxed) || testing() {
+        return matches!(PRETEND.load(Relaxed), 1 | 2 | 4); // the pages with words
+    }
+    let mut look = Look { part: *part, found: false };
+    unsafe { _ = EnumWindows(Some(each), LPARAM(&mut look as *mut _ as isize)) }
+    look.found
+}
+
+/// Clear over another window: a ground of its own, or the words behind would stand between and in its lines.
+fn veiled(seen: &Image) -> Image {
+    let ground = crate::style::look().under();
+    let mut image = seen.clone();
+    for p in &mut image.px {
+        let part = |shift: u32| ((*p >> shift & 255) * 15 + (ground >> shift & 255) * 241) >> 8 << shift; // 94 of a hundred
+        *p = 0xFF000000 | part(16) | part(8) | part(0);
+    }
+    image
+}
+
 /// A number that changes when the picture does: enough to tell whether the glass has to be made again.
-pub fn mark(seen: &Image) -> u64 {
+pub fn mark(seen: &Image, covered: bool) -> u64 {
     let look = crate::style::look();
-    let mut sum = 0xcbf29ce484222325u64 ^ settings().dark as u64 ^ (look.back as u64) << 4 ^ (look.pane.rgb as u64) << 8 ^ (look.pane.a.to_bits() as u64) << 32 ^ (look.blur as u64) << 24 ^ (crate::style::shape().grain.to_bits() as u64) << 16;
+    let mut sum = 0xcbf29ce484222325u64 ^ settings().dark as u64 ^ (covered as u64) << 1 ^ (look.back as u64) << 4 ^ (look.pane.rgb as u64) << 8 ^ (look.pane.a.to_bits() as u64) << 32 ^ (look.blur as u64) << 24 ^ (crate::style::shape().grain.to_bits() as u64) << 16;
     for p in seen.px.iter().step_by(7) {
         sum = (sum ^ *p as u64).wrapping_mul(0x100000001b3);
     }
@@ -187,7 +251,7 @@ pub fn mark(seen: &Image) -> u64 {
 
 /// The ground for a window that covers `area` of the screen.
 pub fn behind(area: Rect, scale: f32) -> Option<Ground> {
-    seen(area).map(|seen| Ground::new(&seen, scale))
+    seen(area).map(|seen| Ground::new(&seen, scale, covered(&area)))
 }
 
 /// Which desktop the tests pretend to have: 0 soft patches of colour, 1 a dark page, 2 a white page, 3 a crowd of

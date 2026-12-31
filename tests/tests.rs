@@ -1077,6 +1077,37 @@ fn test_looks() {
             }
         }
         snipt::glass::PRETEND.store(0, std::sync::atomic::Ordering::Relaxed);
+        // Clear over a page of words, a white one and a dark one: only its own words are read
+        for (kind, name) in [(2, "bright"), (1, "dark")] {
+            snipt::glass::PRETEND.store(kind, std::sync::atomic::Ordering::Relaxed);
+            for dark in [true, false] {
+                (snipt::style::own().look, snipt::style::own().colour, settings().dark) = ("Clear".to_string(), None, dark);
+                let of = |what: &str| format!("clear-{}-over-{name}-{what}", if dark { "dark" } else { "light" });
+                for (open, what) in [(false, "menu"), (true, "settings")] {
+                    let mut menu = new_menu();
+                    menu.open = open;
+                    menu.take_glass();
+                    menu.render();
+                    shot(&menu.back, &of(what));
+                }
+                show_note(&of("note"), ToastKind::Done, l(S::Copied), "860 \u{00D7} 520", None, "", 0);
+                // next to nothing of the page is left in the ground, and over the desktop all of it is
+                let spread = |ground: Option<snipt::glass::Ground>| match ground {
+                    Some(snipt::glass::Ground::Frost(image)) => {
+                        let green = image.px.iter().map(|p| p >> 8 & 255);
+                        green.clone().max().unwrap_or(0) - green.min().unwrap_or(0)
+                    }
+                    _ => 255,
+                };
+                let area = bx(1000, 300, 360, 400);
+                let over_words = spread(snipt::glass::behind(area, 1.0));
+                snipt::glass::PRETEND.store(3, std::sync::atomic::Ordering::Relaxed); // bright, but no window
+                let over_desktop = spread(snipt::glass::behind(area, 1.0));
+                snipt::glass::PRETEND.store(kind, std::sync::atomic::Ordering::Relaxed);
+                check!(over_words <= 16 && over_desktop > 150);
+            }
+        }
+        snipt::glass::PRETEND.store(0, std::sync::atomic::Ordering::Relaxed);
         // a colour beside the style changes the accent and nothing else
         (snipt::style::own().look, snipt::style::own().colour, settings().dark) = ("Windows".to_string(), Some(0x123456), true);
         check!(colours().accent == 0xFF123456 && colours().accent_text != 0xFF123456);
@@ -1579,6 +1610,17 @@ fn test_overlay() {
         rig.overlay.key_down(ESC, false, false);
         check!(rig.overlay.shapes.last().is_some_and(|s| label_box(s).right == 930)); // Arabic grows leftwards from the click
         rig.picture("overlay-3-markup");
+        // Clear's bars over words that were captured
+        {
+            let before = (snipt::style::own().look.clone(), settings().dark);
+            for dark in [true, false] {
+                (snipt::style::own().look, settings().dark) = ("Clear".to_string(), dark);
+                let mut rig = Rig::new(Mode::Area);
+                rig.drag_from(point(150, 96), point(990, 196));
+                rig.picture(&format!("clear-{}-over-bright-toolbar", if dark { "dark" } else { "light" }));
+            }
+            (snipt::style::own().look, settings().dark) = before;
+        }
         // the same in every style
         let before = (snipt::style::own().look.clone(), settings().dark);
         for (style, dark) in snipt::kit::STYLES.iter().flat_map(|s| [(s, true), (s, false)]) {

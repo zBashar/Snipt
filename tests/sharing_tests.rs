@@ -473,6 +473,17 @@ fn test_history() {
                 h.render();
                 shot(&h.back, &format!("each-{}-{}-history", style.name.to_lowercase().replace(' ', "-"), if dark { "dark" } else { "light" }));
             }
+            // Clear over a page of words
+            for (kind, name) in [(2, "bright"), (1, "dark")] {
+                snipt::glass::PRETEND.store(kind, std::sync::atomic::Ordering::Relaxed);
+                for dark in [true, false] {
+                    (snipt::style::own().look, settings().dark) = ("Clear".to_string(), dark);
+                    h.glass = None;
+                    h.render();
+                    shot(&h.back, &format!("clear-{}-over-{name}-history", if dark { "dark" } else { "light" }));
+                }
+            }
+            snipt::glass::PRETEND.store(0, std::sync::atomic::Ordering::Relaxed);
             (snipt::style::own().look, settings().dark) = (before, false);
             h.glass = None;
             h.render();
