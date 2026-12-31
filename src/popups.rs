@@ -375,7 +375,7 @@ impl Window for Toast {
                     DO_PIN => {
                         if let Some(image) = mine.image {
                             let at = point(cursor.x - image.w, cursor.y - image.h);
-                            open_pin(image, at);
+                            pin_near(image, at);
                         }
                     }
                     DO_SHOW => crate::output::reveal(&mine.file),
@@ -565,6 +565,8 @@ pub struct Pin {
     anchor: Point,
     hold: (f32, f32),
     fading: Level,
+    /// What a touchpad has turned so far: it sends many small turns.
+    turned: i32,
     motion: Motion,
 }
 
@@ -704,7 +706,12 @@ impl Window for Pin {
                 return LRESULT(0);
             },
             WM_MOUSEWHEEL => {
-                let notches = ((w.0 >> 16) as i16 as i32) / 120;
+                self.turned += (w.0 >> 16) as i16 as i32;
+                let notches = self.turned / 120;
+                self.turned -= notches * 120;
+                if notches == 0 {
+                    return LRESULT(0);
+                }
                 if control() {
                     self.fade(self.opacity + notches * 10);
                 } else {
@@ -742,6 +749,14 @@ pub fn sweep_pins() {
     PINS.get().retain(|p| !p.hwnd.is_invalid());
 }
 
+/// Beside the pointer, but never partly outside the screen when it fits on it.
+pub fn pin_near(image: ImageRef, at: Point) {
+    let work = screen_at(&screens(), cursor()).work;
+    let x = at.x.clamp(work.left + 1, (work.right - image.w - 1).max(work.left + 1));
+    let y = at.y.clamp(work.top + 1, (work.bottom - image.h - 1).max(work.top + 1));
+    open_pin(image, point(x, y));
+}
+
 pub fn open_pin(mut image: ImageRef, at: Point) {
     if image.alpha {
         // a pin is an opaque rectangle, so rounded corners become white
@@ -753,12 +768,12 @@ pub fn open_pin(mut image: ImageRef, at: Point) {
         }
         image = std::sync::Arc::new(solid);
     }
-    let mut pin = Box::new(Pin { hwnd: HWND::default(), image: image.clone(), zoom: 1.0, opacity: 100, zooming: Level::at(1.0), anchor: point(0, 0), hold: (0.0, 0.0), fading: Level::at(100.0), motion: Motion::default() });
+    let mut pin = Box::new(Pin { hwnd: HWND::default(), image: image.clone(), zoom: 1.0, opacity: 100, zooming: Level::at(1.0), anchor: point(0, 0), hold: (0.0, 0.0), fading: Level::at(100.0), turned: 0, motion: Motion::default() });
     let mut r = bx(at.x - 1, at.y - 1, image.w + 2, image.h + 2);
     let screen = screen_at(&screens(), point((r.left + r.right) / 2, (r.top + r.bottom) / 2));
-    if r.h() > screen.work.h() {
-        // a long page starts zoomed to fit
-        pin.zoom = (screen.work.h() as f32 - 40.0) / image.h as f32;
+    if r.h() > screen.work.h() || r.w() > screen.work.w() {
+        // a long page, or a picture of two screens, starts zoomed to fit
+        pin.zoom = ((screen.work.h() as f32 - 40.0) / image.h as f32).min((screen.work.w() as f32 - 40.0) / image.w as f32);
         pin.zooming.jump(pin.zoom);
         r = bx(screen.work.left + 20, screen.work.top + 20, (image.w as f32 * pin.zoom) as i32 + 2, (image.h as f32 * pin.zoom) as i32 + 2);
     }

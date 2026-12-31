@@ -6,7 +6,7 @@ use crate::backdrop::shrink_to;
 use crate::base::*;
 use crate::capture::{Screen, screen_at, screens};
 use crate::output::*;
-use crate::popups::{Note, ToastKind, open_pin, show_toast, show_toast_of};
+use crate::popups::{Note, ToastKind, open_pin, pin_near, show_toast, show_toast_of};
 use crate::speak::{self, Kind, Part};
 use crate::settings::{Home, key_name, settings};
 use crate::surface::*;
@@ -534,7 +534,7 @@ impl History {
                 }
                 return open_pin(image.clone(), cursor); // a whole page is taller than any screen, and a pin can be zoomed
             }
-            (DO_PIN, Some(image)) => return open_pin(image.clone(), point(cursor.x - image.w / 2, cursor.y - image.h / 2)),
+            (DO_PIN, Some(image)) => return pin_near(image.clone(), point(cursor.x - image.w / 2, cursor.y - image.h / 2)),
             (DO_SAVE, Some(image)) => return app::deliver_image(image.clone(), true),
             (DO_PLAY, _) => {
                 unsafe { ShellExecuteW(None, w!("open"), PCWSTR(wide(&snip.path).as_ptr()), None, None, SW_SHOWNORMAL) };

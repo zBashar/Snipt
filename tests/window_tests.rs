@@ -339,6 +339,22 @@ pub fn swap_test() {
     settle(50);
     close_widget();
 
+    // A pin opened at the edge comes wholly onto the screen, and the small turns of a touchpad zoom it
+    snipt::popups::pin_near(ImageRef::new(Image::filled(200, 100, 0xFF2266AA)), point(screen.bounds.right - 20, screen.bounds.top - 50));
+    let pin = snipt::popups::pins().last().map(|p| p.hwnd).unwrap_or_default();
+    let place = window_rect(pin);
+    println!("  the pin lies at {place:?}");
+    check!(place.w() == 202 && place.right <= screen.bounds.right && place.top >= screen.bounds.top);
+    letting_go();
+    for _ in 0..2 {
+        send(pin, WM_MOUSEWHEEL, 40 << 16, spot(place.left + 10, place.top + 10));
+    }
+    check!(window_rect(pin).w() == 202); // not yet a whole turn
+    send(pin, WM_MOUSEWHEEL, 40 << 16, spot(place.left + 10, place.top + 10));
+    check!(until(|| window_rect(pin).w() == 222));
+    send(pin, WM_CLOSE, 0, 0);
+    settle(50);
+
     // An update that has arrived: the menu says so and offers to restart, in both languages
     check!(!update_is_ready() && update_note() == format!("Version {}", snipt::update::version()));
     // while the installer's task fetches it, the line in the settings says so and takes no second press
