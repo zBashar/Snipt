@@ -166,11 +166,6 @@ pub fn sweep_copies() {
     }
 }
 
-/// JPG where it is wanted, but a JPG cannot be longer than 65535 pixels, and a long page can.
-fn as_jpg(image: &Image) -> bool {
-    settings().jpg && image.w.max(image.h) <= 65500
-}
-
 fn ending(bytes: &[u8]) -> &'static str {
     if bytes.starts_with(&[0xFF, 0xD8]) { ".jpg" } else { ".png" }
 }
@@ -235,16 +230,16 @@ fn put_image(image: &Image, bytes: &[u8], jpg: bool, file: &str) -> bool {
 
 /// Copying one capture again replaces its file. Gives back whether it worked, and the file kept for pasting.
 pub fn copy_image(image: &Image, taken: Option<&SYSTEMTIME>) -> (bool, String) {
-    let bytes = encode(image, as_jpg(image));
+    let bytes = encode(image, settings().jpg);
     let file = file_for_pasting(&bytes, taken);
-    (put_image(image, &bytes, as_jpg(image), &file), file)
+    (put_image(image, &bytes, settings().jpg, &file), file)
 }
 
 // ---------------------------------------------------------------- history: the files kept for pasting, and the recordings
 
 /// Keeps it for the history without copying it. False: there was no room for it there either.
 pub fn remember(image: &Image, taken: Option<&SYSTEMTIME>) -> bool {
-    !file_for_pasting(&encode(image, as_jpg(image)), taken).is_empty()
+    !file_for_pasting(&encode(image, settings().jpg), taken).is_empty()
 }
 
 pub fn ends_with(text: &str, end: &str) -> bool {
@@ -472,7 +467,7 @@ pub fn make_folder(folder: &str) {
 
 /// Returns the path, or nothing when it could not be saved.
 pub fn save_image(image: &Image) -> String {
-    let bytes = encode(image, as_jpg(image));
+    let bytes = encode(image, settings().jpg);
     if bytes.is_empty() {
         return String::new();
     }

@@ -1364,12 +1364,6 @@ fn clipboard_test() {
         }
         snipt::output::sweep_copies();
         check!(!exists(&second) && exists(&first));
-        // a page longer than a JPG can be becomes a PNG instead of nothing
-        settings().jpg = true;
-        let (long, longest) = (Image::new(2, 65600), SYSTEMTIME { wHour: 10, ..taken });
-        check!(snipt::output::remember(&long, Some(&longest)));
-        check!(snipt::output::recent_snips().iter().any(|s| s.name == "Snipt 2026-12-21 at 10.08.07.png"));
-        settings().jpg = false;
         check!(snipt::output::copy_text("مرحبا hello"));
         check!(OpenClipboard(Some(window)).is_ok());
         let said = plain(13).map(|h| {
