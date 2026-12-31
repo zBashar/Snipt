@@ -337,7 +337,7 @@ const WORDS: [[&str; 2]; 194] = [
     ["Space around", "المساحة حولها"],
     ["Shadow", "ظل"],
     ["Round corners", "زوايا دائرية"],
-    ["Hide e-mails and phone numbers", "إخفاء الإيميلات وأرقام الهواتف"],
+    ["Hide e-mails, phone and card numbers", "إخفاء الإيميلات وأرقام الهواتف والبطاقات"],
     ["Looking", "جارٍ البحث"],
     ["Hidden: #", "تم إخفاء: #"],
     ["None found", "لم يُعثر على شيء"],

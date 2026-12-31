@@ -22,7 +22,7 @@ dependencies = [
 
 [[package]]
 name = "snipt"
-version = "2.0.9"
+version = "2.0.10"
 dependencies = [
  "windows",
  "windows-core",

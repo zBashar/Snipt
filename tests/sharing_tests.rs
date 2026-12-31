@@ -134,7 +134,7 @@ fn test_codes() {
 // ---------------------------------------------------------------- e-mail addresses and phone numbers
 
 fn test_private() {
-    let lines: [(&str, &[&str]); 29] = [
+    let lines: [(&str, &[&str]); 41] = [
         ("Send invoices to billing@example.com before Friday.", &["billing@example.com"]),
         ("bartholomew.o'neil+work@mail.northwind-holdings.co.uk", &["bartholomew.o'neil+work@mail.northwind-holdings.co.uk"]),
         ("Email:jo@x.io, or sam@y.org", &["jo@x.io", "sam@y.org"]),
@@ -163,6 +163,18 @@ fn test_private() {
         ("12 40 7 183 20", &[]),
         ("Invoice #10482345", &[]),
         ("1204    9881    1532", &[]), // columns of a table, kept apart by where they stand
+        ("Card on file: 4242 4242 4242 4242", &["4242 4242 4242 4242"]),
+        ("4242-4242-4242-4242", &["4242-4242-4242-4242"]),
+        ("4242424242424242, thanks", &["4242424242424242"]),
+        ("4242 4242 4242 4243 12/28", &["4242 4242 4242 4243"]), // one digit misread
+        ("3782 822463 10005", &["3782 822463 10005"]),
+        ("IBAN SA03 8000 0000 6080 1016 7519", &["SA03 8000 0000 6080 1016 7519"]),
+        ("SA0380000000608010167519", &["SA0380000000608010167519"]),
+        ("GB29 NWBK 6016 1331 9268 19 for DUNE", &["GB29 NWBK 6016 1331 9268 19"]),
+        ("هوية ١٠١٢٣٤٥٦٧٨", &["١٠١٢٣٤٥٦٧٨"]),
+        ("ISO A4 AB12 paper", &[]),
+        ("0000000000000000", &[]),
+        ("KB5034441 1204 988 1532", &[]),
         ("", &[]),
     ];
     for (line, found) in lines {

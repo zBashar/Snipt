@@ -14,7 +14,7 @@ Snipt is a screenshot and screen recording program for Windows. It takes the pla
 
 **Point, don't drag.** Most screenshot tools make you drag a box and hope the edges are right. Snipt knows what is under the pointer: a window, one panel inside it, a table, a single card, even the Start menu or a right-click menu. Point at it, click, and exactly that part is on your clipboard. Turn the wheel for a bigger or smaller part, or drag a box when that is what you want.
 
-**Finish it on the spot.** There is no second program to open. Draw arrows, shapes and numbers, highlight a line, write in English or Arabic, and blur what is private; one key finds e-mail addresses and phone numbers and covers them. Set the capture on a background with a shadow and round corners and it is ready to post. Snipt also captures a whole page that scrolls, copies the text out of a picture, reads QR codes and picks colours.
+**Finish it on the spot.** There is no second program to open. Draw arrows, shapes and numbers, highlight a line, write in English or Arabic, and blur what is private; one key finds e-mail addresses, phone numbers and card numbers and covers them. Set the capture on a background with a shadow and round corners and it is ready to post. Snipt also captures a whole page that scrolls, copies the text out of a picture, reads QR codes and picks colours.
 
 **Video, and nothing lost.** Record the screen at 60 frames a second, up to 2160p, with the PC's sound, your microphone, both or neither, and turn a short recording into a GIF. Every capture of the last week can be brought back from Recent. Nothing you capture leaves your PC: Snipt only asks GitHub whether there is an update.
 
@@ -33,7 +33,7 @@ Prefer no installer? **snipt.exe** from the same release runs from any folder.
 | | |
 | --- | --- |
 | <img src="docs/point.jpg" alt="One panel of a window outlined under the pointer, with its size beside it"><br>**Point at a part, get that part.** The folder tree, the file list, a side bar, a table, one card. Turn the wheel for something bigger or smaller. | <img src="docs/markup.jpg" alt="A capture with a box, an arrow and a label drawn on it"><br>**Mark it up where it is.** Arrows, shapes, pen, highlighter, text in English and Arabic, numbers and blur. The copy keeps up with what you draw. |
-| <img src="docs/background.jpg" alt="A capture set on a background with a shadow and round corners"><br>**Ready to show.** Paper, ink, orange, two gradients or the snip's own colour, with space, a shadow and round corners. | <img src="docs/hide.jpg" alt="An e-mail address covered with blur"><br>**Hide what is private.** One key finds e-mail addresses and phone numbers, and covers them. |
+| <img src="docs/background.jpg" alt="A capture set on a background with a shadow and round corners"><br>**Ready to show.** Paper, ink, orange, two gradients or the snip's own colour, with space, a shadow and round corners. | <img src="docs/hide.jpg" alt="An e-mail address covered with blur"><br>**Hide what is private.** One key finds e-mail addresses, phone numbers and card numbers, and covers them. |
 | <img src="docs/recent.jpg" alt="The list of recent snips"><br>**Nothing gets lost.** Drag the note into any app, or bring back anything from the last week. | <img src="docs/record.jpg" alt="A window being recorded, with the recording bar under it"><br>**Record at 60 fps.** 1080p, 1440p or 2160p, with the PC's sound, your microphone, both or neither. Turn short ones into GIFs. |
 
 ## Everything it does
@@ -50,7 +50,7 @@ Prefer no installer? **snipt.exe** from the same release runs from any folder.
 - Copied the moment you let go, as a picture and as a PNG or JPG file at once, so it goes into documents, chats, folders, e-mails and upload boxes
 - **Drag the note** that says "Copied" straight into another program
 - Six **backgrounds** with a choice of space, shadow and round corners
-- **Hide e-mails and phone numbers** with one key
+- **Hide e-mails, phone and card numbers** with one key
 - **Pin** a snip on top of everything. Wheel to zoom, Ctrl+wheel to fade
 
 **Mark up**
@@ -118,7 +118,7 @@ selection, C copies the colour under the pointer. Tap or hold Ctrl for the tools
 **Show tools** in the settings, and Ctrl copies straight away instead.
 
 While marking up: V select, A arrow, L line, R rectangle, O ellipse, P pen, H highlighter, T text, N number, B blur,
-1 to 6 colour, `[` `]` size, F background, X hide e-mails and phone numbers, Ctrl+Z undo. Enter copies and closes, Ctrl+S saves, Ctrl+P pins, Ctrl+T copies text,
+1 to 6 colour, `[` `]` size, F background, X hide e-mails, phone and card numbers, Ctrl+Z undo. Enter copies and closes, Ctrl+S saves, Ctrl+P pins, Ctrl+T copies text,
 Ctrl+L takes the whole page, Esc closes.
 
 Pressing Esc a few times always gets you out of a capture: while typing, with another program in front, during a countdown, or with the
@@ -132,7 +132,7 @@ Press **F** while marking up and the snip is set on a background, shown just as 
 the wheel the space around it, S the shadow and C the round corners. The sixth background takes its colour from the snip. Pick any tool to
 go on drawing, and the background stays. F again takes it off. Snipt remembers the look for next time.
 
-Press **X** to cover e-mail addresses and phone numbers. Snipt reads the snip with the recogniser in Windows, on your PC, and puts a blur
+Press **X** to cover e-mail addresses, phone numbers, card numbers and bank accounts (IBAN). Snipt reads the snip with the recogniser in Windows, on your PC, and puts a blur
 over what it finds. Ctrl+Z takes them all off, Delete removes one. It can miss some, above all in small or unusual lettering, so look the
 picture over before you send it.
 
@@ -263,7 +263,7 @@ They do not touch your clipboard, mouse or settings. They also render every scre
 | `src/popups.rs`, `src/drag.rs` | The note after a snip, dragging it out, pins |
 | `src/history.rs` | Recent snips |
 | `src/backdrop.rs` | Backgrounds |
-| `src/private.rs` | Finding e-mail addresses and phone numbers |
+| `src/private.rs` | Finding e-mail addresses, phone numbers, cards and accounts |
 | `src/qr.rs` | Reading QR codes |
 | `src/update.rs` | Updates |
 | `src/shapes.rs` | Arrows, labels, blur |

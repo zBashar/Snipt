@@ -1,4 +1,4 @@
-//! Finds e-mail addresses and phone numbers in a line of text, so they can be covered before a picture is shared.
+//! Finds e-mail addresses, phone numbers, card numbers and bank accounts (IBAN) in a line of text, so they can be covered before a picture is shared.
 //! When in doubt it says yes: covering too much is one click to undo, showing too much is not.
 //! The text is in Windows' own units, as the recogniser hands it over.
 
@@ -203,10 +203,75 @@ fn find_phones(t: &[u16], found: &mut Vec<Span>) {
     }
 }
 
-/// Where its e-mail addresses and phone numbers are.
+/// Groups that stand one space or dash apart, from `at`, as long as `belongs` says so: the end of each, and the signs so far.
+fn groups(t: &[u16], at: usize, belongs: fn(u16) -> bool) -> Vec<(usize, Vec<u16>)> {
+    let (mut signs, mut found, mut i) = (Vec::new(), Vec::new(), at);
+    loop {
+        let start = i;
+        while i < t.len() && belongs(t[i]) {
+            signs.push(t[i]);
+            i += 1;
+        }
+        // a group that goes on as a word of small letters is not part of it
+        if i == start || (i < t.len() && ascii(t[i])) || signs.len() > 40 {
+            return found;
+        }
+        found.push((i, signs.clone()));
+        if i + 1 >= t.len() || !(t[i] == c(' ') || t[i] == 0x00A0 || dash(t[i])) {
+            return found;
+        }
+        i += 1;
+    }
+}
+
+/// The check digit every bank card has.
+fn card(signs: &[u16]) -> bool {
+    let sum: i32 = signs.iter().rev().enumerate().map(|(i, &ch)| if i % 2 == 0 { digit(ch) } else { [0, 2, 4, 6, 8, 1, 3, 5, 7, 9][digit(ch).max(0) as usize] }).sum();
+    (13..=19).contains(&signs.len()) && sum % 10 == 0 && signs.iter().any(|&ch| digit(ch) > 0)
+}
+
+/// The two check digits of an account number: the rest of it divided by 97 leaves 1.
+fn account(signs: &[u16]) -> bool {
+    let value = |ch: u16| if digit(ch) >= 0 { digit(ch) } else { ch as i32 - 'A' as i32 + 10 };
+    signs.len() >= 15 && signs[4..].iter().chain(&signs[..4]).fold(0, |rest, &ch| (rest * if value(ch) > 9 { 100 } else { 10 } + value(ch)) % 97) == 1
+}
+
+fn find_accounts(t: &[u16], found: &mut Vec<Span>) {
+    let big = |ch: u16| (c('A')..=c('Z')).contains(&ch);
+    let mut i = 0;
+    while i < t.len() {
+        if i > 0 && (ascii(t[i - 1]) || t[i - 1] == c('.') || t[i - 1] == c(',')) {
+            i += 1;
+            continue;
+        }
+        let mut end = None;
+        if digit(t[i]) >= 0 {
+            let all = groups(t, i, |ch| digit(ch) >= 0);
+            // four times four is a card, even if a digit was misread
+            let fours = all.iter().take(4).enumerate().all(|(k, g)| g.1.len() == (k + 1) * 4);
+            // and two phone numbers side by side are none
+            let small = |count: usize| count == 0 || all[..=count].windows(2).all(|two| two[1].1.len() - two[0].1.len() <= 6) && all[0].1.len() <= 6;
+            end = all.get(3).filter(|_| fours).or((0..all.len()).rev().find(|&k| small(k) && card(&all[k].1)).map(|k| &all[k])).map(|g| g.0);
+        } else if i + 4 <= t.len() && big(t[i]) && big(t[i + 1]) && digit(t[i + 2]) >= 0 && digit(t[i + 3]) >= 0 {
+            let all = groups(t, i, |ch| digit(ch) >= 0 || (c('A')..=c('Z')).contains(&ch));
+            // Saudi ones have 24 signs, and count even if one was misread
+            end = all.iter().rev().find(|g| account(&g.1) || (g.1.len() == 24 && g.1[..2] == [c('S'), c('A')])).map(|g| g.0);
+        }
+        match end {
+            Some(to) => {
+                found.push(Span { from: i, to });
+                i = to;
+            }
+            None => i += 1,
+        }
+    }
+}
+
+/// Where its e-mail addresses, phone numbers, card numbers and accounts are.
 pub fn private_spans(text: &[u16]) -> Vec<Span> {
     let mut found = Vec::new();
     find_emails(text, &mut found);
+    find_accounts(text, &mut found);
     let mut phones = Vec::new();
     find_phones(text, &mut phones);
     for p in phones {
