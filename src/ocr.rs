@@ -134,64 +134,92 @@ fn recognise(bitmap: &SoftwareBitmap, engine: &OcrEngine) -> Result<(String, i32
     Ok((text, score))
 }
 
-/// Hands the picture to each of the user's own languages in turn, so English and Arabic both work without a menu.
-/// Answers how many languages could read at all.
-fn for_each_language(image: &Image, mut read: impl FnMut(&SoftwareBitmap, &OcrEngine, f32) -> Result<()>) -> Result<i32> {
-    let limit = OcrEngine::MaxImageDimension()? as i32;
-    let width = image.w;
-    let doubled;
-    let mut image = image;
-    if image.w * 2 <= limit && image.h * 2 <= limit && (image.w as i64 * image.h as i64) < 4000000 {
-        doubled = double(image);
-        image = &doubled;
-    }
-    let zoom = image.w as f32 / width as f32;
-    let cut;
-    if image.w > limit || image.h > limit {
-        cut = crop(image, bx(0, 0, image.w.min(limit), image.h.min(limit)));
-        image = cut.as_ref().unwrap_or(image);
-    }
-
-    let writer = DataWriter::new()?;
-    writer.WriteBytes(image.bytes())?;
-    let bitmap = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(&writer.DetachBuffer()?, BitmapPixelFormat::Bgra8, image.w, image.h, BitmapAlphaMode::Premultiplied)?;
-
-    let mut tried = 0;
-    let mut attempt = |language: &Language, tried: &mut i32| -> Result<()> {
-        if *tried >= 4 {
-            return Ok(());
+/// The recogniser takes pictures up to `limit` a side. A larger one, like a long page, is read in pieces, cut where the
+/// picture is quietest, so that no line of text is cut in two.
+pub fn pieces(image: &Image, limit: i32) -> Vec<Rect> {
+    let cuts = |length: i32, busy: &dyn Fn(i32) -> u32| {
+        let mut at = vec![0];
+        let mut from = 0;
+        while length - from > limit {
+            let best = (from + limit * 3 / 4..=from + limit).min_by_key(|&i| (busy(i), -i)).unwrap_or(from + limit);
+            at.push(best);
+            from = best;
         }
-        let Ok(engine) = OcrEngine::TryCreateFromLanguage(language) else { return Ok(()) };
-        read(&bitmap, &engine, zoom)?;
-        *tried += 1;
-        Ok(())
+        at.push(length);
+        at
     };
-    for tag in GlobalizationPreferences::Languages()? {
-        if let Ok(language) = Language::CreateLanguage(&tag) {
-            attempt(&language, &mut tried)?;
-        }
-    }
-    if tried == 0 {
-        for language in OcrEngine::AvailableRecognizerLanguages()? {
-            attempt(&language, &mut tried)?;
-        }
-    }
-    Ok(tried)
+    let changes = |a: Argb, b: Argb| (((a >> 8) & 255) as i32 - ((b >> 8) & 255) as i32).abs() > 24;
+    let rows = cuts(image.h, &|y| image.row(y).windows(2).filter(|p| changes(p[0], p[1])).count() as u32);
+    let columns = cuts(image.w, &|x| (1..image.h).filter(|&y| changes(image.row(y - 1)[x as usize], image.row(y)[x as usize])).count() as u32);
+    rows.windows(2).flat_map(|r| columns.windows(2).map(|c| rect(c[0], r[0], c[1], r[1])).collect::<Vec<_>>()).collect()
 }
 
-/// Keeps the best reading. Nothing when no language of this Windows can read.
+/// One piece of the picture, ready for the recogniser.
+struct Piece<'a> {
+    bitmap: &'a SoftwareBitmap,
+    /// Which one, how much larger than the picture it is, and where in the picture it lies.
+    number: usize,
+    zoom: f32,
+    at: Rect,
+}
+
+/// Hands the picture to each of the user's own languages in turn, so English and Arabic both work without a menu.
+/// Answers how many languages could read at all.
+fn for_each_language(image: &Image, mut read: impl FnMut(&Piece, &OcrEngine) -> Result<()>) -> Result<i32> {
+    let mut engines = Vec::new();
+    for tag in GlobalizationPreferences::Languages()? {
+        if let Ok(engine) = Language::CreateLanguage(&tag).and_then(|language| OcrEngine::TryCreateFromLanguage(&language)) {
+            engines.push(engine);
+        }
+    }
+    if engines.is_empty() {
+        for language in OcrEngine::AvailableRecognizerLanguages()? {
+            if let Ok(engine) = OcrEngine::TryCreateFromLanguage(&language) {
+                engines.push(engine);
+            }
+        }
+    }
+    engines.truncate(4);
+    if engines.is_empty() {
+        return Ok(0);
+    }
+
+    let limit = OcrEngine::MaxImageDimension()? as i32;
+    let list = pieces(image, limit);
+    for (number, &at) in list.iter().enumerate() {
+        let cut = if list.len() > 1 { crop(image, at) } else { None };
+        let mut part = cut.as_ref().unwrap_or(image);
+        let doubled;
+        let mut zoom = 1.0;
+        if part.w * 2 <= limit && part.h * 2 <= limit && (part.w as i64 * part.h as i64) < 4000000 {
+            doubled = double(part);
+            part = &doubled;
+            zoom = 2.0;
+        }
+        let writer = DataWriter::new()?;
+        writer.WriteBytes(part.bytes())?;
+        let bitmap = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(&writer.DetachBuffer()?, BitmapPixelFormat::Bgra8, part.w, part.h, BitmapAlphaMode::Premultiplied)?;
+        for engine in &engines {
+            read(&Piece { bitmap: &bitmap, number, zoom, at }, engine)?;
+        }
+    }
+    Ok(engines.len() as i32)
+}
+
+/// Keeps the best reading of each piece. Nothing when no language of this Windows can read.
 fn read_text(image: &Image) -> Result<Option<String>> {
-    let mut best = String::new();
-    let mut best_score = -1;
-    let tried = for_each_language(image, |bitmap, engine, _| {
-        let (text, score) = recognise(bitmap, engine)?;
-        if score > best_score {
-            best_score = score;
-            best = text;
+    let mut best: Vec<(String, i32)> = Vec::new();
+    let tried = for_each_language(image, |piece, engine| {
+        let read = recognise(piece.bitmap, engine)?;
+        match best.get_mut(piece.number) {
+            None => best.push(read),
+            Some(known) if read.1 > known.1 => *known = read,
+            _ => {}
         }
         Ok(())
     })?;
-    Ok((tried > 0).then_some(best))
+    let read: Vec<String> = best.into_iter().map(|b| b.0).filter(|t| !t.is_empty()).collect();
+    Ok((tried > 0).then(|| read.join("\r\n")))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -235,8 +263,9 @@ pub struct PrivateAreas {
 /// Every language is asked and everything any of them finds counts, because missing one is worse than covering too much.
 fn find_private(image: &Image, result: &mut PrivateAreas) -> Result<()> {
     let (w, h) = (image.w, image.h);
-    let tried = for_each_language(image, |bitmap, engine, zoom| {
-        for line in engine.RecognizeAsync(bitmap)?.join()?.Lines()? {
+    let tried = for_each_language(image, |piece, engine| {
+        let zoom = piece.zoom;
+        for line in engine.RecognizeAsync(piece.bitmap)?.join()?.Lines()? {
             let mut words: Vec<(usize, usize, windows::Foundation::Rect)> = Vec::new();
             let mut text: Vec<u16> = Vec::new();
             for word in line.Words()? {
@@ -265,7 +294,7 @@ fn find_private(image: &Image, result: &mut PrivateAreas) -> Result<()> {
                     continue;
                 }
                 let slack = (bottom - top) * 0.25; // letters like g and @ reach outside the box they are given
-                let r = rect(((left - slack) / zoom).floor() as i32, ((top - slack) / zoom).floor() as i32, ((right + slack) / zoom).ceil() as i32, ((bottom + slack) / zoom).ceil() as i32).clip(&bx(0, 0, w, h));
+                let r = rect(((left - slack) / zoom).floor() as i32, ((top - slack) / zoom).floor() as i32, ((right + slack) / zoom).ceil() as i32, ((bottom + slack) / zoom).ceil() as i32).shift(piece.at.left, piece.at.top).clip(&bx(0, 0, w, h));
                 // found in another language already
                 let same = result.areas.iter_mut().find(|known| {
                     let both = known.clip(&r);

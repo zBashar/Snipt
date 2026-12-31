@@ -233,6 +233,26 @@ fn test_hiding() {
         println!("  found {} private places in {} ms", got.areas.len(), ticks() - start);
         let line = bx(32, 140, 560, 38); // "Send invoices to billing@example.com before Friday."
         check!(got.areas.iter().any(|r| !r.clip(&line).empty() && r.w() > 90 && r.w() < 220 && r.h() < 40 && r.left > 100));
+
+        // the same words far down a long page, past what the reader in Windows takes at once
+        let page = crop(&desktop(1600, 900, 1.0), bx(140, 90, 860, 520)).unwrap();
+        let mut long = Image::filled(page.w, 21000, 0xFFFFFFFF);
+        for y in 0..page.h {
+            long.row_mut(20300 + y).copy_from_slice(page.row(y));
+        }
+        let list = snipt::ocr::pieces(&long, 10000);
+        check!(list.len() == 3 && list[0].top == 0 && list[2].bottom == 21000 && list.windows(2).all(|p| p[0].bottom == p[1].top) && list.iter().all(|p| p.h() <= 10000 && p.w() == page.w));
+        check!(snipt::ocr::pieces(&page, 10000) == [bx(0, 0, page.w, page.h)]);
+        let line = line.shift(0, 20300);
+        let start = ticks();
+        let far = found_in(ImageRef::new(long.clone()));
+        println!("  a long page: {} places in {} ms", far.areas.len(), ticks() - start);
+        check!(far.areas.iter().any(|r| !r.clip(&line).empty() && r.w() > 90 && r.w() < 220 && r.h() < 40));
+
+        // and what is drawn that far down is in the finished picture
+        let mark = Shape { kind: Tool::Rectangle, colour: 0xFFFF0000, size: 6.0, points: vec![Pt { x: 100.0, y: 20900.0 }, Pt { x: 400.0, y: 20960.0 }], ..Default::default() };
+        let done = flatten(&long, bx(0, 0, long.w, long.h), &[mark], 0.0, 0);
+        check!(done.as_ref().is_some_and(|d| d.h == 21000 && d.row(20900)[250] == 0xFFFF0000 && d.row(100)[10] == 0xFFFFFFFF));
     }
     unsafe { _ = DestroyWindow(answers) };
 }
