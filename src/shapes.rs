@@ -35,10 +35,13 @@ pub struct Shape {
     /// Text wraps here: how far it may run from where it was clicked.
     pub room_right: f32,
     pub room_left: f32,
+    /// And how far the box may reach over and under that point.
+    pub room_up: f32,
+    pub room_down: f32,
 }
 impl Default for Shape {
     fn default() -> Shape {
-        Shape { kind: Tool::Select, colour: ORANGE_INK, size: 1.0, number: 0, points: Vec::new(), text: Vec::new(), room_right: 0.0, room_left: 0.0 }
+        Shape { kind: Tool::Select, colour: ORANGE_INK, size: 1.0, number: 0, points: Vec::new(), text: Vec::new(), room_right: 0.0, room_left: 0.0, room_up: 0.0, room_down: 0.0 }
     }
 }
 
@@ -78,19 +81,73 @@ pub fn label_layout(s: &Shape) -> Option<IDWriteTextLayout> {
     Some(layout)
 }
 
-/// The point the user clicked is where the text starts: its left edge, or its right edge for Arabic.
+/// The point the user clicked is where the text starts: its left edge, or its right edge for Arabic. A box that would reach out
+/// of the picture is moved into it.
 pub fn label_box(s: &Shape) -> Rect {
     let m = label_layout(s).map(|l| metrics(&l)).unwrap_or_default();
     let (pad_x, pad_y) = ((s.size * 0.4).round(), (s.size * 0.12).round());
     let (width, height) = (m.layoutWidth + 2.0 * pad_x, m.height + 2.0 * pad_y);
-    let left = if reads_right_to_left_wide(&s.text) { s.points[0].x - width } else { s.points[0].x };
-    let top = s.points[0].y - s.size * 0.7 - pad_y;
+    let at = s.points[0];
+    let mut left = if reads_right_to_left_wide(&s.text) { at.x - width } else { at.x };
+    let mut top = at.y - s.size * 0.7 - pad_y;
+    if s.room_right > 0.0 {
+        left = left.min(at.x + s.room_right - width).max(at.x - s.room_left);
+        top = top.min(at.y + s.room_down - height).max(at.y - s.room_up);
+    }
     rect(left.round() as i32, top.round() as i32, (left + width).round() as i32, (top + height).round() as i32)
 }
 
 pub fn label_origin(s: &Shape) -> Pt {
     let b = label_box(s);
     pt(b.left as f32 + (s.size * 0.4).round(), b.top as f32 + (s.size * 0.12).round())
+}
+
+/// The lines of a text as it is written: where each starts and ends, and its middle, from the top.
+fn label_lines(layout: &IDWriteTextLayout) -> Vec<(usize, usize, f32)> {
+    let mut count = 0;
+    unsafe { _ = layout.GetLineMetrics(None, &mut count) };
+    let mut lines = vec![DWRITE_LINE_METRICS::default(); count as usize];
+    if unsafe { layout.GetLineMetrics(Some(&mut lines), &mut count) }.is_err() {
+        return Vec::new();
+    }
+    let (mut at, mut top) = (0, 0.0);
+    lines
+        .iter()
+        .map(|line| {
+            let start = at;
+            at += line.length as usize;
+            top += line.height;
+            // where the text wraps by itself, the end is before the space, or the caret would stand on the next line
+            let end = at - if line.newlineLength > 0 { line.newlineLength } else if at < lines.iter().map(|l| l.length as usize).sum() { line.trailingWhitespaceLength } else { 0 } as usize;
+            (start, end.max(start), top - line.height / 2.0)
+        })
+        .collect()
+}
+
+/// Where the caret stands after Home, End (`lines` 0) or Up and Down.
+pub fn caret_to(s: &Shape, caret: usize, lines: i32, to_end: bool) -> usize {
+    if s.text.is_empty() {
+        return 0;
+    }
+    let Some(layout) = label_layout(s) else { return caret };
+    let all = label_lines(&layout);
+    let Some(now) = all.iter().rposition(|line| line.0 <= caret) else { return caret };
+    if lines == 0 {
+        return if to_end { all[now].1 } else { all[now].0 };
+    }
+    let Some(line) = usize::try_from(now as i32 + lines).ok().and_then(|to| all.get(to)) else {
+        return if lines < 0 { 0 } else { s.text.len() };
+    };
+    let (mut x, mut y) = (0f32, 0f32);
+    let mut m = DWRITE_HIT_TEST_METRICS::default();
+    let (mut after, mut inside) = Default::default();
+    unsafe {
+        _ = layout.HitTestTextPosition(caret as u32, false, &mut x, &mut y, &mut m);
+        if layout.HitTestPoint(x, line.2, &mut after, &mut inside, &mut m).is_err() {
+            return caret;
+        }
+    }
+    (m.textPosition as usize + if after.as_bool() { m.length as usize } else { 0 }).clamp(line.0, line.1)
 }
 
 // ---------------------------------------------------------------- drawing

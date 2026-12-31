@@ -16,6 +16,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
 use windows::Win32::Foundation::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 mod frames_tests;
@@ -231,6 +232,11 @@ fn test_stitching() {
         }
         check!(stitcher.add(&view(&page, top, h, header, footer, scrollbar), 300) == STILL);
         check!(stitcher.height() == top + h);
+        // any view is found again in the whole page, to go back to it
+        for place in [0, 137, 1000, top] {
+            check!(stitcher.find(&view(&page, place, h, header, footer, scrollbar)) == Some(place));
+        }
+        check!(stitcher.find(&article(w, h, 99, list).px).is_none());
         // Everything between header and footer must be the page itself, pixel for pixel.
         let out = stitcher.to_image();
         let mut wrong = 0;
@@ -1731,6 +1737,72 @@ fn test_overlay() {
         check!(rig.overlay.shapes.len() == 1);
         rig.picture("overlay-6-arabic-dark-150");
         (settings().arabic, settings().dark) = (false, false);
+    }
+    {
+        // The pointer stops on the last pixel of the screen, and that pixel belongs to the area, from either side
+        for (a, b) in [(point(900, 500), point(1599, 899)), (point(1599, 899), point(900, 500))] {
+            let mut rig = Rig::new(Mode::Area);
+            rig.drag_from(a, b);
+            check!(rig.overlay.selection == bx(900, 500, 700, 400));
+        }
+        let mut rig = Rig::new(Mode::Area);
+        rig.drag_from(point(900, 500), point(1200, 700));
+        rig.drag_from(point(1200, 700), point(1599, 899));
+        check!(rig.overlay.selection == bx(900, 500, 700, 400));
+    }
+    {
+        // Writing: the box stays in the picture, and the keys do what they do in any text
+        let mut rig = Rig::new(Mode::Area);
+        rig.drag_from(point(200, 200), point(1000, 600));
+        let write = |o: &mut Overlay, words: &str| words.encode_utf16().for_each(|c| o.type_char(c));
+        let key = |o: &mut Overlay, key: VIRTUAL_KEY, ctrl: bool| _ = o.key_down(key.0 as u32, ctrl, false);
+        for (x, y, words) in [(260, 300, "اتصل بـ DUNE الساعة 5:30 غداً"), (985, 590, "Call DUNE at half past five"), (214, 214, "Corner"), (986, 214, "Corner")] {
+            tap(&mut rig.overlay, 'T');
+            click(&mut rig.overlay, x, y);
+            write(&mut rig.overlay, words);
+            key(&mut rig.overlay, VK_ESCAPE, false);
+            let (b, all) = (label_box(rig.overlay.shapes.last().unwrap()), rig.overlay.selection);
+            check!(b.left >= all.left && b.top >= all.top && b.right <= all.right && b.bottom <= all.bottom);
+        }
+        rig.picture("overlay-10-text-at-edges");
+        tap(&mut rig.overlay, 'T');
+        click(&mut rig.overlay, 600, 400);
+        write(&mut rig.overlay, "one two\rthree\rfour");
+        let now = |o: &Overlay| text(&o.shapes.last().unwrap().text);
+        let o = &mut rig.overlay;
+        key(o, VK_HOME, false);
+        write(o, "a");
+        check!(now(o) == "one two\nthree\nafour");
+        key(o, VK_UP, false);
+        key(o, VK_END, false);
+        write(o, "b");
+        check!(now(o) == "one two\nthreeb\nafour");
+        key(o, VK_HOME, false);
+        key(o, VK_UP, false);
+        write(o, "c");
+        check!(now(o) == "cone two\nthreeb\nafour");
+        key(o, VK_DOWN, false);
+        key(o, VK_DOWN, false);
+        key(o, VK_DOWN, false);
+        write(o, "d");
+        check!(now(o) == "cone two\nthreeb\nafourd");
+        key(o, VK_HOME, true);
+        write(o, "e");
+        check!(now(o) == "econe two\nthreeb\nafourd");
+        key(o, VK_Z, true);
+        key(o, VK_Z, true);
+        check!(now(o) == "cone two\nthreeb\nafour");
+        key(o, VK_Y, true);
+        check!(now(o) == "cone two\nthreeb\nafourd");
+        for _ in 0..20 {
+            key(o, VK_Z, true);
+        }
+        check!(now(o).is_empty());
+        write(o, "red green blue");
+        key(o, VK_Z, true);
+        check!(now(o) == "red green ");
+        o.type_char(127);
+        check!(now(o) == "red ");
     }
     {
         // A tiny selection in the corner still gets a full toolbar on screen

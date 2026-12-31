@@ -167,6 +167,10 @@ pub struct Overlay {
     editing: i32,
     caret: usize,
     caret_on: bool,
+    /// What the text was before, while it is being written, and what was taken back. The sign says what the last step was.
+    written: Vec<(Vec<u16>, usize)>,
+    unwritten: Vec<(Vec<u16>, usize)>,
+    last_sign: u16,
     was_empty_edit: bool,
     colour: usize,
     marker_colour: usize,
@@ -298,6 +302,9 @@ impl Overlay {
             editing: -1,
             caret: 0,
             caret_on: true,
+            written: Vec::new(),
+            unwritten: Vec::new(),
+            last_sign: 0,
             was_empty_edit: false,
             colour: 0,
             marker_colour: 3,
@@ -799,6 +806,7 @@ impl Overlay {
         self.saved = false;
         if self.stage == Stage::Hover {
             self.grab = Grab::NewArea;
+            self.from = self.edged(p);
             return;
         }
         let e = self.edges_at(p);
@@ -836,6 +844,7 @@ impl Overlay {
                 self.grab = Grab::MoveArea;
                 self.from_selection = self.selection;
             } else if self.shapes.is_empty() && self.limit.has(p) {
+                self.from = self.edged(p);
                 self.grab = Grab::NewArea; // drawing is never thrown away by a stray click
             }
             return;
@@ -873,6 +882,12 @@ impl Overlay {
         });
     }
 
+    /// The pointer stops one short of the end of a screen, so on its last row or column it means the very edge.
+    fn edged(&self, p: Point) -> Point {
+        let screen = self.screens.iter().find(|s| s.bounds.has(p)).map_or(self.limit, |s| s.bounds);
+        point(if p.x == screen.right - 1 { screen.right } else { p.x }, if p.y == screen.bottom - 1 { screen.bottom } else { p.y })
+    }
+
     pub fn drag(&mut self, mut p: Point, shift: bool) {
         let all = bx(0, 0, self.shot.w, self.shot.h);
         p.x = p.x.clamp(all.left, all.right);
@@ -880,7 +895,8 @@ impl Overlay {
         if (p.x - self.from.x).abs() > 3 || (p.y - self.from.y).abs() > 3 {
             self.moved = true;
         }
-        let mut at = pt(p.x as f32, p.y as f32);
+        let edge = self.edged(p);
+        let mut at = pt(edge.x as f32, edge.y as f32);
 
         match self.grab {
             Grab::None | Grab::Press => {
@@ -919,7 +935,7 @@ impl Overlay {
                         o.from.x += p.x - o.mouse.x;
                         o.from.y += p.y - o.mouse.y;
                     }
-                    let mut to = p;
+                    let mut to = edge;
                     if shift {
                         let side = (p.x - o.from.x).abs().max((p.y - o.from.y).abs());
                         to = point(o.from.x + if p.x < o.from.x { -side } else { side }, o.from.y + if p.y < o.from.y { -side } else { side });
@@ -958,6 +974,13 @@ impl Overlay {
                 }
                 if o.edges & 8 != 0 {
                     r.bottom += dy;
+                }
+                // pulled to the end of the screen it ends there, wherever on the line it was taken
+                if edge.x != p.x && o.edges & 5 != 0 {
+                    if o.edges & 1 != 0 { r.left = edge.x } else { r.right = edge.x }
+                }
+                if edge.y != p.y && o.edges & 10 != 0 {
+                    if o.edges & 2 != 0 { r.top = edge.y } else { r.bottom = edge.y }
                 }
                 r = normal(point(r.left, r.top), point(r.right, r.bottom)).clip(&o.limit);
                 if r.w() > 0 && r.h() > 0 {
@@ -1284,6 +1307,8 @@ impl Overlay {
         if self.editing >= 0 {
             let e = self.editing as usize;
             let length = self.shapes[e].text.len();
+            let back = ctrl && !shift && vk == letter('Z');
+            let again = ctrl && (vk == letter('Y') || (shift && vk == letter('Z')));
             let command = ctrl && (vk == letter('C') || vk == letter('S') || vk == letter('P'));
             if vk == ESCAPE || command {
                 self.change(|o| o.end_text());
@@ -1292,12 +1317,29 @@ impl Overlay {
                 self.change(|o| {
                     o.caret = step_over(&o.shapes[e].text, o.caret, forward);
                     o.caret_on = true;
+                    o.last_sign = 0;
                 });
-            } else if vk == VK_HOME.0 as u32 {
-                self.change(|o| o.caret = 0);
-            } else if vk == VK_END.0 as u32 {
-                self.change(|o| o.caret = length);
+            } else if vk == VK_HOME.0 as u32 || vk == VK_END.0 as u32 || vk == UP || vk == DOWN {
+                let end = vk == VK_END.0 as u32;
+                let lines = (vk == DOWN) as i32 - (vk == UP) as i32;
+                self.change(|o| {
+                    o.caret = if ctrl && lines == 0 { if end { length } else { 0 } } else { caret_to(&o.shapes[e], o.caret, lines, end) };
+                    o.caret_on = true;
+                    o.last_sign = 0;
+                });
+            } else if back || again {
+                let from = if back { self.written.pop() } else { self.unwritten.pop() };
+                if let Some((text, caret)) = from {
+                    self.change(|o| {
+                        let was = (std::mem::replace(&mut o.shapes[e].text, text), o.caret);
+                        if back { o.unwritten.push(was) } else { o.written.push(was) }
+                        o.caret = caret;
+                        o.caret_on = true;
+                        o.last_sign = 0;
+                    });
+                }
             } else if vk == DELETE && self.caret < length {
+                self.remember_text(127);
                 self.change(|o| {
                     let end = step_over(&o.shapes[e].text, o.caret, true);
                     o.shapes[e].text.drain(o.caret..end);
@@ -1466,18 +1508,45 @@ impl Overlay {
         false
     }
 
+    /// Ctrl+Z while writing takes back a word, a run of deleting, or a paste.
+    fn remember_text(&mut self, sign: u16) {
+        const GAPS: [u16; 3] = [10, 13, 32];
+        let last = std::mem::replace(&mut self.last_sign, sign);
+        let word = sign >= 32 && sign != 127 && last >= 32 && last != 127 && !(GAPS.contains(&last) && !GAPS.contains(&sign));
+        if !(word || (sign == last && (sign == 8 || sign == 127))) {
+            self.written.push((self.shapes[self.editing as usize].text.clone(), self.caret));
+            if self.written.len() > 200 {
+                self.written.remove(0);
+            }
+        }
+        self.unwritten.clear();
+    }
+
     pub fn type_char(&mut self, c: u16) {
         if self.editing < 0 {
             return;
         }
         let e = self.editing as usize;
         let mut insert: Vec<u16> = Vec::new();
-        if c == 8 {
+        if c == 8 || c == 127 {
+            if self.caret == 0 {
+                return;
+            }
+            self.remember_text(if c == 8 { 8 } else { 1 });
             return self.change(|o| {
-                if o.caret == 0 {
-                    return;
+                let text = &o.shapes[e].text;
+                let mut start = step_over(text, o.caret, false);
+                if c == 127 {
+                    // Ctrl+Backspace takes the whole word
+                    let gap = |at: usize| text[at] == 32 || text[at] == 10;
+                    start = o.caret;
+                    while start > 0 && gap(start - 1) {
+                        start -= 1;
+                    }
+                    while start > 0 && !gap(start - 1) {
+                        start -= 1;
+                    }
                 }
-                let start = step_over(&o.shapes[e].text, o.caret, false);
                 o.shapes[e].text.drain(start..o.caret);
                 o.caret = start;
             });
@@ -1507,6 +1576,7 @@ impl Overlay {
         if insert.is_empty() {
             return;
         }
+        self.remember_text(if c == 22 { 1 } else { c });
         self.change(|o| {
             let n = insert.len();
             let at = o.caret.min(o.shapes[e].text.len());
@@ -1796,8 +1866,11 @@ impl Overlay {
             colour: SWATCHES[self.colour],
             size: self.size_of(Tool::Text),
             points: vec![pt(p.x as f32, p.y as f32)],
-            room_right: (self.selection.right - p.x - self.px(8.0)) as f32,
-            room_left: (p.x - self.selection.left - self.px(8.0)) as f32,
+            // close to the edge the text may reach up to it
+            room_right: (self.selection.right - p.x - self.px(8.0)).max(1) as f32,
+            room_left: (p.x - self.selection.left - self.px(8.0)).max(0) as f32,
+            room_up: (p.y - self.selection.top - self.px(8.0)).max(0) as f32,
+            room_down: (self.selection.bottom - p.y - self.px(8.0)).max(0) as f32,
             ..Default::default()
         };
         self.shapes.push(s);
@@ -1811,6 +1884,9 @@ impl Overlay {
         self.was_empty_edit = false;
         self.caret = self.shapes[index as usize].text.len();
         self.caret_on = true;
+        self.written.clear();
+        self.unwritten.clear();
+        self.last_sign = 0;
         if !self.shapes[index as usize].text.is_empty() {
             self.checkpoint();
         }
@@ -2590,7 +2666,7 @@ impl Window for Overlay {
     fn on(&mut self, message: u32, w: WPARAM, lp: LPARAM) -> LRESULT {
         let hwnd = self.hwnd;
         let p = Point::from_l(lp);
-        let (shift, ctrl) = unsafe { (GetKeyState(VK_SHIFT.0 as i32) < 0, GetKeyState(VK_CONTROL.0 as i32) < 0) };
+        let (shift, ctrl) = unsafe { (GetKeyState(VK_SHIFT.0 as i32) < 0, GetKeyState(VK_CONTROL.0 as i32) < 0 && GetKeyState(VK_MENU.0 as i32) >= 0) }; // AltGr counts as Ctrl and Alt, and writes signs such as ć
         match message {
             WM_FRAME => {
                 self.frame();

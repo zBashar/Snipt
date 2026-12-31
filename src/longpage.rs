@@ -183,11 +183,13 @@ fn scan(area: Rect) -> (Option<Image>, PageEnd) {
     }
     unsafe { _ = SetCursorPos(centre.x, centre.y) };
     sleep(Duration::from_millis(120));
+    let begun = settled(area); // where the user had it
     to_top(area, centre);
     let Some(mut frame) = settled(area) else { return (None, why) };
     let height = frame.h;
     let mut page = Stitcher::new(&frame.px, frame.w, frame.h);
     let (mut notches, mut step, mut still) = (1, 0, 0);
+    let mut full = 0; // what one turn of the wheel moves; the last one of a page moves less
     let tallest = 60000.min((400_000_000i64 / 4 / frame.w as i64) as i32); // about 400 MB of pixels
     'page: while !STOP.load(Relaxed) && page.height() < tallest {
         if mouse_taken(centre) {
@@ -226,11 +228,31 @@ fn scan(area: Rect) -> (Option<Image>, PageEnd) {
         }
         still = 0;
         step = 1.max(gained / notches);
+        full = full.max(step);
         notches = ((height as f32 * 0.6 / step as f32) as i32).clamp(1, 8);
         REACHED.store(page.height(), Relaxed);
     }
     if STOP.load(Relaxed) {
         why = PageEnd::Stopped;
+    }
+    // back to where the page was before
+    if why != PageEnd::MouseMoved
+        && full > 0
+        && !mouse_taken(centre)
+        && let Some(at) = begun.and_then(|begun| page.find(&begun.px))
+    {
+        let up = page.height() - height - at;
+        let turns = (up as f32 / full as f32).round() as i32;
+        let mut left = if at == 0 && turns > 0 { turns + 10 } else { turns };
+        if left > 0 {
+            STOP.store(false, Relaxed); // or it would not wait for the keys
+            while left > 0 {
+                scroll(-left.min(25));
+                left -= 25;
+                sleep(Duration::from_millis(15));
+            }
+            sleep(Duration::from_millis(150)); // the wheel goes to what is under the pointer, so it stays there until then
+        }
     }
     if wheel_to().is_some() {
         if why == PageEnd::MouseMoved {

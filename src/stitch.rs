@@ -118,6 +118,28 @@ impl Stitcher {
         best
     }
 
+    /// Where in the page this frame was: its first row. Nothing when it is not in it. Rows that stay in place while the page
+    /// scrolls differ, so half of the rest is enough.
+    pub fn find(&self, frame: &[Argb]) -> Option<i32> {
+        let marks = |rows: &[Argb]| -> Vec<Option<u64>> {
+            rows.chunks_exact(self.w)
+                .map(|row| {
+                    // without the right end, where a scroll bar moves
+                    let row = &row[..self.w * 7 / 8];
+                    let plain = row.iter().all(|p| p & 0xFFFFFF == row[0] & 0xFFFFFF);
+                    (!plain).then(|| row.iter().fold(1469598103934665603u64, |hash, p| (hash ^ (p & 0xFFFFFF) as u64).wrapping_mul(1099511628211)))
+                })
+                .collect()
+        };
+        let (page, frame) = (marks(&self.page), marks(frame));
+        let telling = frame.iter().flatten().count();
+        if telling < 8 || page.len() < frame.len() {
+            return None;
+        }
+        let (count, at) = (0..=page.len() - frame.len()).map(|at| (frame.iter().enumerate().filter(|(y, m)| m.is_some() && page[at + y] == **m).count(), at)).max_by_key(|&(count, at)| (count, std::cmp::Reverse(at)))?;
+        (count * 2 > telling).then_some(at as i32)
+    }
+
     pub fn height(&self) -> i32 {
         (self.page.len() / self.w) as i32
     }
