@@ -94,7 +94,7 @@ def backups():
     return sorted(p for p in glob.glob(os.path.join(documents.value, "Snipt backup *.ini")) if p not in before)
 
 before = set(glob.glob(os.path.join(documents.value, "Snipt backup *.ini")))
-SAVE, BRING, RESET, ROW = 214, 265, 319, 840  # the row of the backup is the last but one
+SAVE, BRING, RESET, ROW = 210, 265, 321, 850  # the row of the backup is the last but one
 subprocess.Popen([exe, "tray"])
 try:
     check("Snipt runs", until(main))
