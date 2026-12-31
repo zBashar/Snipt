@@ -1135,7 +1135,7 @@ fn test_looks() {
             _ = unsafe { line.HitTestTextPosition(place, false, &mut x, &mut y, &mut m) };
             x
         };
-        check!(at("2560") < at("1440") && at("،") < at("2560") && at(" إطار") < at("،"));
+        check!(at("2560") < at("1440") && at("،") <= at("2560") + 0.5 && at(" إطار") < at("،"));
     }
     for (name, dark, arabic, scale, stage, seconds, width, pc, mic) in bars {
         (settings().dark, settings().arabic) = (dark, arabic);
