@@ -1756,8 +1756,8 @@ fn test_overlay() {
         rig.drag_from(point(200, 200), point(1000, 600));
         let write = |o: &mut Overlay, words: &str| words.encode_utf16().for_each(|c| o.type_char(c));
         let key = |o: &mut Overlay, key: VIRTUAL_KEY, ctrl: bool| _ = o.key_down(key.0 as u32, ctrl, false);
+        tap(&mut rig.overlay, 'T');
         for (x, y, words) in [(260, 300, "اتصل بـ DUNE الساعة 5:30 غداً"), (985, 590, "Call DUNE at half past five"), (214, 214, "Corner"), (986, 214, "Corner")] {
-            tap(&mut rig.overlay, 'T');
             click(&mut rig.overlay, x, y);
             write(&mut rig.overlay, words);
             key(&mut rig.overlay, VK_ESCAPE, false);
@@ -1765,7 +1765,6 @@ fn test_overlay() {
             check!(b.left >= all.left && b.top >= all.top && b.right <= all.right && b.bottom <= all.bottom);
         }
         rig.picture("overlay-10-text-at-edges");
-        tap(&mut rig.overlay, 'T');
         click(&mut rig.overlay, 600, 400);
         write(&mut rig.overlay, "one two\rthree\rfour");
         let now = |o: &Overlay| text(&o.shapes.last().unwrap().text);
