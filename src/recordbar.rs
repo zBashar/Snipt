@@ -121,8 +121,8 @@ impl RecordBar {
         let megabytes = (video_bitrate(picture) as f64 * 60.0 / 8.0 / 1e6 + if self.on[0] || self.on[1] { 1.5 } else { 0.0 }).ceil() as i32;
         let text = l(S::PerMinute).replacen('#', &megabytes.to_string(), 1);
         // The two marks keep width before height inside an Arabic sentence as well. (Windows' text engine passes over the
-        // newer pair, 2066 and 2069.)
-        format!("\u{202A}{} \u{00D7} {}\u{202C}{}{}", picture.w, picture.h, if settings().arabic { "، " } else { ", " }, text)
+        // newer pair, 2066 and 2069.) The mark before the comma keeps the next number out of it.
+        format!("\u{202A}{} \u{00D7} {}\u{202C}{}{}", picture.w, picture.h, if settings().arabic { "\u{200F}، " } else { ", " }, text)
     }
 
     pub fn size(&self) -> Size {
