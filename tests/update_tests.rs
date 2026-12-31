@@ -11,7 +11,7 @@ pub fn update_test(folder: &str, port: &str) -> i32 {
         let (downloads, exe) = (format!("{host}/download/"), format!("{folder}\\snipt.exe"));
         let cases: [(&[&str], &str, UpdateResult); 18] = [
             (&["/none"], "1.0.0", UpdateResult::Latest),          // nothing published yet
-            (&["/same"], "9.9.9", UpdateResult::Latest),          // already on it
+            (&["/same"], "99.99.99", UpdateResult::Latest),       // already on it, however many digits its number has
             (&["/older"], "9.9.9", UpdateResult::Latest),         // never backwards
             (&["/broken"], "1.0.0", UpdateResult::Refused),       // not a release description at all
             (&["/elsewhere"], "1.0.0", UpdateResult::Refused),    // a download from another address
