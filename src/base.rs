@@ -313,6 +313,17 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
     }
 }
 
+/// What a window without buttons says, as its title: screen readers read that. `aloud`: at once, as Windows' own notes.
+pub fn say_as_title(hwnd: HWND, words: &str, aloud: bool) {
+    use windows::Win32::UI::Accessibility::NotifyWinEvent;
+    unsafe {
+        _ = SetWindowTextW(hwnd, PCWSTR(wide(words).as_ptr()));
+        if aloud {
+            NotifyWinEvent(EVENT_SYSTEM_ALERT, hwnd, OBJID_WINDOW.0, 0);
+        }
+    }
+}
+
 /// Opens the window of `this`, which must stay where it is until the window is destroyed.
 pub fn open_window(this: *mut dyn Window, ex_style: WINDOW_EX_STYLE, style: WINDOW_STYLE, r: Rect, title: &str) -> bool {
     static REGISTERED: AtomicBool = AtomicBool::new(false);

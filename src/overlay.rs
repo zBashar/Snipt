@@ -171,6 +171,8 @@ pub struct Overlay {
     written: Vec<(Vec<u16>, usize)>,
     unwritten: Vec<(Vec<u16>, usize)>,
     last_sign: u16,
+    /// When Escape last ended the writing: a second one right after it does not throw the capture away.
+    written_at: u64,
     was_empty_edit: bool,
     colour: usize,
     marker_colour: usize,
@@ -305,6 +307,7 @@ impl Overlay {
             written: Vec::new(),
             unwritten: Vec::new(),
             last_sign: 0,
+            written_at: 0,
             was_empty_edit: false,
             colour: 0,
             marker_colour: 3,
@@ -1312,6 +1315,7 @@ impl Overlay {
             let command = ctrl && (vk == letter('C') || vk == letter('S') || vk == letter('P'));
             if vk == ESCAPE || command {
                 self.change(|o| o.end_text());
+                self.written_at = ticks();
             } else if vk == LEFT || vk == RIGHT {
                 let forward = (vk == RIGHT) != reads_right_to_left_wide(&self.shapes[e].text);
                 self.change(|o| {
@@ -1350,6 +1354,9 @@ impl Overlay {
             }
         }
         if vk == ESCAPE {
+            if ticks() - self.written_at < 700 {
+                return true;
+            }
             self.complete(Finish::Cancel);
             return true;
         }

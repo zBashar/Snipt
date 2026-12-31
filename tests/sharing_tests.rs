@@ -134,7 +134,7 @@ fn test_codes() {
 // ---------------------------------------------------------------- e-mail addresses and phone numbers
 
 fn test_private() {
-    let lines: [(&str, &[&str]); 41] = [
+    let lines: [(&str, &[&str]); 46] = [
         ("Send invoices to billing@example.com before Friday.", &["billing@example.com"]),
         ("bartholomew.o'neil+work@mail.northwind-holdings.co.uk", &["bartholomew.o'neil+work@mail.northwind-holdings.co.uk"]),
         ("Email:jo@x.io, or sam@y.org", &["jo@x.io", "sam@y.org"]),
@@ -172,6 +172,11 @@ fn test_private() {
         ("SA0380000000608010167519", &["SA0380000000608010167519"]),
         ("GB29 NWBK 6016 1331 9268 19 for DUNE", &["GB29 NWBK 6016 1331 9268 19"]),
         ("هوية ١٠١٢٣٤٥٦٧٨", &["١٠١٢٣٤٥٦٧٨"]),
+        ("Card 4111 llll 1I1l 1|11", &["4111 llll 1I1l 1|11"]), // ones that were read as letters
+        ("Card 4lll llll llll llll exp 08/29", &["4lll llll llll llll"]),
+        ("5OOO 0000 0000 OOO9", &["5OOO 0000 0000 OOO9"]),
+        ("I will be ill at 11 or 12", &[]),
+        ("Hall 4 lllll OOOO", &[]),
         ("ISO A4 AB12 paper", &[]),
         ("0000000000000000", &[]),
         ("KB5034441 1204 988 1532", &[]),
@@ -245,6 +250,30 @@ fn test_hiding() {
         println!("  found {} private places in {} ms", got.areas.len(), ticks() - start);
         let line = bx(32, 140, 560, 38); // "Send invoices to billing@example.com before Friday."
         check!(got.areas.iter().any(|r| !r.clip(&line).empty() && r.w() > 90 && r.w() < 220 && r.h() < 40 && r.left > 100));
+
+        // a row of ones is easily taken for letters
+        let mut s = Surface::default();
+        s.create(900, 520);
+        s.begin(None);
+        s.fill(&bx(0, 0, 900, 520), 0xFFFFFFFF);
+        let cards = ["Card 4111 1111 1111 1111", "Card 4111 1111 1111 1111 exp 08/29", "Paid with 4111-1111-1111-1111 today"];
+        let spot = |i: usize, k: usize| bx(40, 30 + 80 * (i + 3 * k) as i32, 700, 40);
+        for (k, size) in [15.0, 22.0].into_iter().enumerate() {
+            for (i, card) in cards.iter().enumerate() {
+                s.say(card, &spot(i, k), size, 0xFF222222, Align::Left);
+            }
+        }
+        s.end();
+        let image = ImageRef::new(s.to_image());
+        println!("  ones: {:?}", snipt::ocr::read_text(&image));
+        let ones = found_in(image).areas;
+        for k in 0..2 {
+            for i in 0..cards.len() {
+                let hidden = ones.iter().any(|r| !r.clip(&spot(i, k)).empty() && r.w() > 100);
+                println!("  \"{}\" {} hidden: {hidden}", cards[i], ["small", "large"][k]);
+                check!(hidden);
+            }
+        }
 
         // the same words far down a long page, past what the reader in Windows takes at once
         let page = crop(&desktop(1600, 900, 1.0), bx(140, 90, 860, 520)).unwrap();
@@ -668,6 +697,12 @@ impl IDropTarget_Impl for Catcher_Impl {
     }
 }
 
+fn text_of(window: HWND) -> String {
+    let mut said = [0u16; 200];
+    let length = unsafe { GetWindowTextW(window, &mut said) };
+    text(&said[..length as usize])
+}
+
 fn whole_drag() {
     use snipt::popups::*;
     use windows::Win32::System::StationsAndDesktops::*;
@@ -697,7 +732,8 @@ fn whole_drag() {
         for grabbed in [true, false] {
             // by the picture, then by a button, which is not a handle
             show_toast(note.clone());
-            let toast = FindWindowW(w!("SniptWindow"), w!("Snipt note")).unwrap_or_default();
+            let toast = toast().map(|t| t.hwnd).unwrap_or_default();
+            check!(text_of(toast) == "Copied"); // for screen readers
             check!(!toast.is_invalid());
             if toast.is_invalid() {
                 break;

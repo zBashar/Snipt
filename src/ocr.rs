@@ -207,7 +207,7 @@ fn for_each_language(image: &Image, mut read: impl FnMut(&Piece, &OcrEngine) -> 
 }
 
 /// Keeps the best reading of each piece. Nothing when no language of this Windows can read.
-fn read_text(image: &Image) -> Result<Option<String>> {
+pub fn read_text(image: &Image) -> Result<Option<String>> {
     let mut best: Vec<(String, i32)> = Vec::new();
     let tried = for_each_language(image, |piece, engine| {
         let read = recognise(piece.bitmap, engine)?;

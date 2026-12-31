@@ -305,6 +305,7 @@ pub fn start_long_page(area: Rect) {
         progress.render();
         progress.motion.arrive(progress.hwnd, place, (0, -((6.0 * screen.scale) as i32)));
         _ = ShowWindow(progress.hwnd, SW_SHOWNOACTIVATE);
+        say_as_title(progress.hwnd, &format!("{}. {}", l(S::Scrolling), l(S::StopScrolling)), true);
         timer(progress.hwnd, 1, 120);
         _ = RegisterHotKey(Some(progress.hwnd), STOP_KEY, HOT_KEY_MODIFIERS(0), VK_ESCAPE.0 as u32); // so Esc stops the scrolling and not the page
     }

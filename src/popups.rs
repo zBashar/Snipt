@@ -92,6 +92,11 @@ impl Toast {
         (v * self.scale).round() as i32
     }
 
+    /// What it says, in one line.
+    pub fn words(&self) -> String {
+        [&self.note.title, &self.note.text].into_iter().filter(|t| !t.is_empty()).map(|t| t.trim_end_matches('.')).collect::<Vec<_>>().join(". ")
+    }
+
     /// In the order they are read.
     pub fn actions(&self) -> Vec<Action> {
         let mut all = Vec::new();
@@ -461,6 +466,7 @@ pub fn show_toast(note: Note) {
         _ = ShowWindow(toast.hwnd, SW_SHOWNOACTIVATE);
         _ = UpdateWindow(toast.hwnd);
     }
+    say_as_title(toast.hwnd, &toast.words(), true);
     toast.leave_after(if restart { 12000 } else if long { 8000 } else if problem { 5000 } else if picture { 4000 } else { 3200 });
 }
 
@@ -473,6 +479,7 @@ pub fn update_toast(text: &str) -> bool {
     toast.note.text = text.to_string();
     toast.render();
     dirty(toast.hwnd, None);
+    say_as_title(toast.hwnd, &toast.words(), false);
     true
 }
 

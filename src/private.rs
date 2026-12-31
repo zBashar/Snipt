@@ -267,11 +267,52 @@ fn find_accounts(t: &[u16], found: &mut Vec<Span>) {
     }
 }
 
+/// The reader often takes a one for l, I or |, and a zero for O. Among groups of digits such a group is digits too:
+/// the same text with them put right, when there are any. "4lll llll" yes, "I will" no.
+fn ones(t: &[u16]) -> Option<Vec<u16>> {
+    let meant = |ch: u16| match ch {
+        0x6C | 0x49 | 0x7C => c('1'),
+        0x4F => c('0'),
+        _ => ch,
+    };
+    let (mut right, mut changed, mut i) = (t.to_vec(), false, 0);
+    while i < t.len() {
+        // as many groups as stand one space or dash apart and have nothing else in them
+        let start = i;
+        let (mut end, mut read, mut signs) = (i, 0, 0);
+        while i < t.len() && digit(meant(t[i])) >= 0 {
+            while i < t.len() && digit(meant(t[i])) >= 0 {
+                read += (digit(t[i]) >= 0) as i32;
+                signs += 1;
+                i += 1;
+            }
+            if i < t.len() && (ascii(t[i]) || t[i] > 0x00BF && !dash(t[i])) {
+                break; // a word that only begins like that
+            }
+            end = i;
+            if i + 1 < t.len() && (t[i] == c(' ') || t[i] == 0x00A0 || dash(t[i])) && digit(meant(t[i + 1])) >= 0 {
+                i += 1;
+            }
+        }
+        let alone = start == 0 || !ascii(t[start - 1]);
+        if alone && read > 0 && signs >= 13 {
+            for k in start..end {
+                right[k] = meant(t[k]);
+                changed |= right[k] != t[k];
+            }
+        }
+        if i == start || i == end {
+            i += 1;
+        }
+    }
+    changed.then_some(right)
+}
+
 /// Where its e-mail addresses, phone numbers, card numbers and accounts are.
 pub fn private_spans(text: &[u16]) -> Vec<Span> {
     let mut found = Vec::new();
     find_emails(text, &mut found);
-    find_accounts(text, &mut found);
+    find_accounts(ones(text).as_deref().unwrap_or(text), &mut found);
     let mut phones = Vec::new();
     find_phones(text, &mut phones);
     for p in phones {
