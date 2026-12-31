@@ -494,7 +494,11 @@ impl Surface {
 
     /// A line around `r` with the corners of the style: what the keyboard is on, or what is chosen.
     pub fn ring(&self, r: &Rect, colour: Argb, t: i32) {
-        let round = crate::style::corner(r.h());
+        self.ring_at(r, colour, t, crate::style::corner(r.h()));
+    }
+
+    /// The same with corners of its own, for round something that is not as round as a button.
+    pub fn ring_at(&self, r: &Rect, colour: Argb, t: i32, round: f32) {
         if round <= 0.0 {
             return self.frame(r, colour, t);
         }

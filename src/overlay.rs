@@ -7,6 +7,7 @@ use crate::capture::{Canvas, GrabbableWindow, Screen, virtual_bounds};
 use crate::frames::frames;
 use crate::ocr::PrivateAreas;
 use crate::parts::{Part, PartFinder, child_windows};
+use crate::speak::{self, Kind, Part as Named};
 use crate::settings::{BACKDROPS, settings};
 use crate::shapes::*;
 use crate::surface::*;
@@ -2130,6 +2131,37 @@ impl Overlay {
             self.draw_bar(&r);
         }
         self.back.end();
+        if speak::asked() && !self.hwnd.is_invalid() {
+            speak::note(self.hwnd, self.parts());
+        }
+    }
+
+    /// The tools for whoever cannot see them: how each is called, with its key, and whether it is the chosen one.
+    pub fn parts(&self) -> Vec<Named> {
+        let part = |item: &Item| {
+            let id = item.id;
+            let (kind, on) = if id < ACT_UNDO {
+                (Kind::Choice, self.tool as i32 == id && !self.framing)
+            } else if (COLOUR_FIRST..SIZE_FIRST).contains(&id) {
+                (Kind::Choice, (id - COLOUR_FIRST) as usize == self.colour_index())
+            } else if (SIZE_FIRST..STYLE_FIRST).contains(&id) {
+                (Kind::Choice, (id - SIZE_FIRST) as usize == self.size)
+            } else if (STYLE_FIRST..ROOM_FIRST).contains(&id) {
+                (Kind::Choice, id - STYLE_FIRST + 1 == self.look.style)
+            } else if (ROOM_FIRST..ACT_SHADOW).contains(&id) {
+                (Kind::Choice, id - ROOM_FIRST == self.look.room)
+            } else {
+                match id {
+                    ACT_SHADOW => (Kind::Switch, self.look.shadow),
+                    ACT_ROUNDED => (Kind::Switch, self.look.round),
+                    ACT_BACKDROP => (Kind::Switch, self.framing),
+                    _ => (Kind::Button, false),
+                }
+            };
+            let name = format!("{}{}{}", l(item.name), if settings().arabic { "\u{060C} " } else { ", " }, item.key);
+            Named { kind, name, on, place: item.r, id, ..Default::default() }
+        };
+        self.items.iter().map(part).collect()
     }
 
     /// The edge of the selection is a ruler: a tick every 10 pixels, longer at 50, longest at 100.
@@ -2669,7 +2701,21 @@ impl Window for Overlay {
                 _ = EndPaint(hwnd, &paint);
                 return LRESULT(0);
             },
-            WM_NCDESTROY => anim::no_more_frames(hwnd),
+            WM_GETOBJECT => {
+                if let Some(answer) = speak::answer(hwnd, w, lp, || self.parts()) {
+                    return answer;
+                }
+            }
+            crate::WM_PRESS => {
+                if self.items.iter().any(|i| i.id == w.0 as i32) {
+                    self.choose(w.0 as i32);
+                }
+                return LRESULT(0);
+            }
+            WM_NCDESTROY => {
+                speak::forget(hwnd);
+                anim::no_more_frames(hwnd);
+            }
             _ => {}
         }
         default_on(self, message, w, lp)

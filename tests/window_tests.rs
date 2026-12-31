@@ -291,6 +291,13 @@ pub fn swap_test() {
     mouse(capture, WM_LBUTTONDOWN, 100, 100);
     mouse(capture, WM_MOUSEMOVE, 400, 300);
     mouse(capture, WM_LBUTTONUP, 400, 300);
+    // a screen reader hears the tools, each by a name of its own, and can take one
+    let tools = heard(capture, Some("Arrow, A"));
+    println!("  the tools say: {tools:?}");
+    let named: std::collections::HashSet<&str> = tools.iter().map(|p| p.0.as_str()).collect();
+    check!(tools.len() >= 20 && named.len() == tools.len() && named.contains("Copy, Enter") && named.contains("Undo, Ctrl+Z"));
+    settle(100);
+    check!(heard(capture, None).iter().any(|p| p.0 == "Colour, 2")); // the arrow comes with its colours
     send(capture, WM_KEYDOWN, 'T' as usize, 0);
     click(capture, 200, 200);
     send(capture, WM_CHAR, 'a' as usize, 0);

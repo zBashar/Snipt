@@ -196,9 +196,11 @@ pub enum S {
     Brightness,
     PictureOf,
     VideoOf,
+    SaveFailedKept,
+    ClipboardKept,
 }
 
-const WORDS: [[&str; 2]; 192] = [
+const WORDS: [[&str; 2]; 194] = [
     ["Area", "منطقة"],
     ["Full screen", "الشاشة كاملة"],
     ["Whole page", "الصفحة كاملة"],
@@ -391,6 +393,8 @@ const WORDS: [[&str; 2]; 192] = [
     ["Brightness", "السطوع"],
     ["Picture, #", "صورة، #"],
     ["Video, #", "فيديو، #"],
+    ["It is in Recent. Choose another folder in settings.", "تجدها في «الأخيرة». اختر مجلدًا آخر من الإعدادات."],
+    ["Another app is using the clipboard. It is in Recent.", "تطبيق آخر يستخدم الحافظة. تجدها في «الأخيرة»."],
 ];
 
 pub fn l(id: S) -> &'static str {

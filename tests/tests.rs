@@ -804,7 +804,7 @@ fn test_pieces() {
     check!(key_name(key(0x2C, 2)) == "Ctrl+PrtSc");
     check!(key_name(key('S' as u16, 8 | 4)) == "Win+Shift+S");
     check!(reads_right_to_left("12 مرحبا") && !reads_right_to_left("Hello مرحبا") && !reads_right_to_left("123"));
-    check!(all_words().len() == S::VideoOf as usize + 1 && all_words().iter().all(|pair| !pair[0].is_empty() && !pair[1].is_empty()));
+    check!(all_words().len() == S::ClipboardKept as usize + 1 && all_words().iter().all(|pair| !pair[0].is_empty() && !pair[1].is_empty()));
 
     // Versions and fingerprints
     check!(newer("1.0.1", "1.0.0") && newer("v1.10.0", "1.9.9") && newer("2.0", "1.99.99") && !newer("1.0.0", "1.0.0") && !newer("0.9.9", "1.0.0"));
@@ -1184,6 +1184,7 @@ fn test_looks() {
         for zone in &bar.zones {
             check!(zone.0.left >= 0 && zone.0.right <= bar.back.w);
         }
+        check!(bar.parts().len() == bar.zones.len() && bar.parts().iter().all(|p| !p.name.is_empty()));
     }
     (settings().dark, settings().arabic) = (false, false);
 
@@ -1363,6 +1364,12 @@ fn clipboard_test() {
         }
         snipt::output::sweep_copies();
         check!(!exists(&second) && exists(&first));
+        // a page longer than a JPG can be becomes a PNG instead of nothing
+        settings().jpg = true;
+        let (long, longest) = (Image::new(2, 65600), SYSTEMTIME { wHour: 10, ..taken });
+        check!(snipt::output::remember(&long, Some(&longest)));
+        check!(snipt::output::recent_snips().iter().any(|s| s.name == "Snipt 2026-12-21 at 10.08.07.png"));
+        settings().jpg = false;
         check!(snipt::output::copy_text("مرحبا hello"));
         check!(OpenClipboard(Some(window)).is_ok());
         let said = plain(13).map(|h| {

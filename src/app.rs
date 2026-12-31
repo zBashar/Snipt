@@ -288,7 +288,10 @@ fn deliver(image: Option<ImageRef>, save: bool, when: Option<&SYSTEMTIME>) {
     if save {
         note.file = save_image(&image);
         if note.file.is_empty() {
-            return show_toast_of(ToastKind::Problem, l(S::SaveFailed), l(S::SaveFailedNote));
+            // the work on it is not lost with it: it stays in Recent, and with no room there either, on the clipboard
+            let kept = when.is_some() && remember(&image, when);
+            let copied = when.is_some() && !kept && copy_image(&image, when).0;
+            return show_toast_of(ToastKind::Problem, l(S::SaveFailed), l(if kept { S::SaveFailedKept } else if copied { S::Copied } else { S::SaveFailedNote }));
         }
         note.title = l(S::Saved).to_string();
         note.text = leaf(&note.file).to_string();
@@ -300,7 +303,7 @@ fn deliver(image: Option<ImageRef>, save: bool, when: Option<&SYSTEMTIME>) {
     }
     let (copied, copy) = copy_image(&image, when);
     if !copied {
-        return show_toast_of(ToastKind::Problem, l(S::ClipboardBusy), l(S::ClipboardNote));
+        return show_toast_of(ToastKind::Problem, l(S::ClipboardBusy), l(if copy.is_empty() { S::ClipboardNote } else { S::ClipboardKept }));
     }
     note.copy = copy;
     note.title = l(S::Copied).to_string();

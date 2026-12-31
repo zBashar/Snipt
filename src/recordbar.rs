@@ -9,6 +9,7 @@ use crate::output::{copy_file_path, local_time, make_folder};
 use crate::popups::*;
 use crate::settings::settings;
 use crate::sound::*;
+use crate::speak::{self, Kind, Part};
 use crate::surface::*;
 use crate::video::*;
 use crate::words::*;
@@ -261,6 +262,43 @@ impl RecordBar {
         self.back.end();
         crate::glass::outline(self.hwnd, size, scale);
         self.zones = zones;
+        if speak::asked() && !self.hwnd.is_invalid() {
+            speak::note(self.hwnd, self.parts());
+        }
+    }
+
+    /// The same for whoever cannot see it: what can be pressed, and how it is called.
+    pub fn parts(&self) -> Vec<Part> {
+        let part = |&(place, id): &(Rect, i32)| {
+            let (kind, name, on) = match id {
+                GO => (Kind::Button, l(if self.stage == Stage::Ready { S::Record } else { S::Stop }).to_string(), false),
+                PC_SOUND => (Kind::Switch, l(S::PcSound).to_string(), self.on[0]),
+                MICROPHONE => (Kind::Switch, l(S::Microphone).to_string(), self.on[1]),
+                CLOSE => (Kind::Button, l(S::Close).to_string(), false),
+                _ => {
+                    let lines = ALL_LINES[(id - LINES_1080) as usize];
+                    (Kind::Choice, name_of(lines), self.lines == lines)
+                }
+            };
+            Part { kind, name, on, place, id, ..Default::default() }
+        };
+        self.zones.iter().map(part).collect()
+    }
+
+    fn choose(&mut self, id: i32) {
+        match id {
+            GO => self.toggle(),
+            CLOSE => self.end(),
+            PC_SOUND | MICROPHONE => self.switch_sound((id - PC_SOUND) as usize),
+            _ => {
+                let s = settings();
+                s.load(); // the tray app may have saved something since this process started
+                self.lines = ALL_LINES[(id - LINES_1080) as usize];
+                s.video_lines = self.lines;
+                s.save();
+                self.refit();
+            }
+        }
     }
 
     /// Under the area when there is room, otherwise inside its lower edge. It can be dragged anywhere.
@@ -447,6 +485,16 @@ impl Window for RecordBar {
         match message {
             WM_PAINT => paint(hwnd, &self.back),
             WM_ERASEBKGND => return LRESULT(1),
+            WM_GETOBJECT => return speak::answer(hwnd, w, lp, || self.parts()).unwrap_or_else(|| default_on(self, message, w, lp)),
+            crate::WM_PRESS => {
+                if self.stage != Stage::Finished && self.zones.iter().any(|z| z.1 == w.0 as i32) {
+                    self.choose(w.0 as i32);
+                }
+            }
+            WM_NCDESTROY => {
+                speak::forget(hwnd);
+                return default_on(self, message, w, lp);
+            }
             WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
             // from the tray app
             WM_SNIPT => {
@@ -513,19 +561,7 @@ impl Window for RecordBar {
                 if id == NONE || self.zone_at(p) != id {
                     return LRESULT(0);
                 }
-                match id {
-                    GO => self.toggle(),
-                    CLOSE => self.end(),
-                    PC_SOUND | MICROPHONE => self.switch_sound((id - PC_SOUND) as usize),
-                    _ => {
-                        let s = settings();
-                        s.load(); // the tray app may have saved something since this process started
-                        self.lines = ALL_LINES[(id - LINES_1080) as usize];
-                        s.video_lines = self.lines;
-                        s.save();
-                        self.refit();
-                    }
-                }
+                self.choose(id);
             }
             WM_SETCURSOR => unsafe {
                 SetCursor(LoadCursorW(None, if self.hot != NONE { IDC_HAND } else { IDC_ARROW }).ok());

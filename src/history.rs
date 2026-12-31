@@ -319,7 +319,8 @@ impl History {
                 }
             }
             if self.focus == id_of(i, 0) {
-                self.back.ring(&at, c.accent_edge, 1.max(self.px(3.0)));
+                // as round as the ground behind the picture, or it runs through the words beneath
+                self.back.ring_at(&at, c.accent_edge, 1.max(self.px(if loose { 2.0 } else { 3.0 })), if loose { (crate::kit::ROW + 5.0) * scale } else { 0.0 });
             }
             if column != 0 && !loose {
                 self.back.fill(&self.flip(bx(left, y, 1, high)), c.rule);
