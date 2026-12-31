@@ -377,11 +377,12 @@ impl Widget {
 
     /// Buttons that each do something of their own: apart from one another, unlike the ones to choose between, which are joined.
     fn apart(&mut self, area: Rect, all: &[(&str, i32, bool)]) {
-        let mut right = area.right;
-        for &(word, id, on) in all.iter().rev() {
+        // drawn in the order they are read: the Tab key goes the same way
+        let mut left = area.right - all.iter().map(|b| self.apart_width(&[b.0]) + self.px(6.0)).sum::<i32>() + self.px(6.0);
+        for &(word, id, on) in all {
             let wide = self.apart_width(&[word]);
-            self.button(bx(right - wide, area.top, wide, area.h()), word, id, on, Face::Ui);
-            right -= wide + self.px(6.0);
+            self.button(bx(left, area.top, wide, area.h()), word, id, on, Face::Ui);
+            left += wide + self.px(6.0);
         }
     }
 
@@ -506,6 +507,7 @@ impl Widget {
         self.button(bx(x, top, wide, side), if arabic { "EN" } else { "عربي" }, LANGUAGE, false, Face::Ui);
         x -= side + gap;
         self.icon_button(bx(x, top, side, side), if settings().dark { Icon::Sun } else { Icon::Moon }, THEME, false);
+        self.zones.reverse(); // laid out from the end; the Tab key goes as one reads
         self.back.fill(&bx(0, header - 1, size.w, 1), c.rule);
 
         // Six tiles

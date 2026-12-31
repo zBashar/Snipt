@@ -153,6 +153,8 @@ pub fn swap_test() {
     let open = heard(menu(), None);
     println!("  the settings say: {open:?}");
     check!(open.len() > first.len() + 15 && open.iter().all(|p| !p.0.is_empty()));
+    let place = |name: &str| open.iter().position(|p| p.0 == name);
+    check!(place("Dark") < place("Close") && place("Close") < place("Area") && place("Settings backup: Save") < place("Settings backup: Reset"));
     heard(menu(), Some("Settings"));
     settle(600);
     check!(heard(menu(), None).len() == first.len());
