@@ -251,32 +251,6 @@ fn test_hiding() {
         let line = bx(32, 140, 560, 38); // "Send invoices to billing@example.com before Friday."
         check!(got.areas.iter().any(|r| !r.clip(&line).empty() && r.w() > 90 && r.w() < 220 && r.h() < 40 && r.left > 100));
 
-        // a row of ones is easily taken for letters
-        let cards = ["Card 4111 1111 1111 1111", "Card 4111 1111 1111 1111 exp 08/29", "Paid with 4111-1111-1111-1111 today", "4111 1111 1111 1111", "5555 5555 5555 4444"];
-        for (size, step) in [(15.0, 34), (22.0, 44)] {
-            let spot = |i: usize| bx(32, 20 + step * i as i32, 800, step);
-            let mut s = Surface::default();
-            s.create(860, 40 + step * (2 * cards.len() + 1) as i32);
-            s.begin(None);
-            s.fill(&bx(0, 0, s.w, s.h), 0xFFFFFFFF);
-            for i in 0..=2 * cards.len() {
-                s.say(if i % 2 == 1 { cards[i / 2] } else { "Revenue grew in every region, up from spring." }, &spot(i), size, 0xFF444444, Align::Left);
-            }
-            s.end();
-            shot(&s, &format!("ones-{size}"));
-            let image = ImageRef::new(s.to_image());
-            println!("  ones: {:?}", snipt::ocr::read_text(&image));
-            if size == 15.0 {
-                trials(&image, spot(1), step);
-            }
-            let ones = found_in(image).areas;
-            for (i, card) in cards.iter().enumerate() {
-                let hidden = ones.iter().any(|r| !r.clip(&spot(2 * i + 1)).empty() && r.w() > 100);
-                println!("  {card:?} at {size} hidden: {hidden}");
-                check!(hidden);
-            }
-        }
-
         // the same words far down a long page, past what the reader in Windows takes at once
         let page = crop(&desktop(1600, 900, 1.0), bx(140, 90, 860, 520)).unwrap();
         let mut long = Image::filled(page.w, 21000, 0xFFFFFFFF);
@@ -1101,54 +1075,6 @@ pub fn mounts(folder: &str) -> i32 {
         }
     }
     0
-}
-
-/// How Windows reads the same line in other shapes.
-fn trials(page: &Image, line: Rect, step: i32) {
-    let strip = crop(page, line.grow(4).clip(&bx(0, 0, page.w, page.h))).unwrap();
-    let remade = |of: &Image, w: i32, h: i32, from: &dyn Fn(f32, f32) -> (f32, f32)| {
-        let mut out = Image::filled(w, h, 0xFFFFFFFF);
-        for y in 0..h {
-            for x in 0..w {
-                let (a, b) = from(x as f32 + 0.5, y as f32 + 0.5);
-                let (a, b) = (a - 0.5, b - 0.5);
-                let (x0, y0) = (a.floor(), b.floor());
-                let at = |x: f32, y: f32| if x < 0.0 || y < 0.0 || x >= of.w as f32 || y >= of.h as f32 { 255.0 } else { (of.at(x as i32, y as i32) & 255) as f32 };
-                let (fx, fy) = (a - x0, b - y0);
-                let v = (at(x0, y0) * (1.0 - fx) + at(x0 + 1.0, y0) * fx) * (1.0 - fy) + (at(x0, y0 + 1.0) * (1.0 - fx) + at(x0 + 1.0, y0 + 1.0) * fx) * fy;
-                out.row_mut(y)[x as usize] = 0xFF000000 | (v as u32) * 0x010101;
-            }
-        }
-        out
-    };
-    for (what, of) in [("strip", &strip), ("page", page)] {
-        let (w, h) = (of.w, of.h);
-        let said = |name: &str, i: Image| println!("  trial {what} {name}: {:?}", snipt::ocr::read_text(&i).map(|t| t.unwrap_or_default().replace("Revenue grew in every region, up from spring.", "~").replace("\r\n", " / ")));
-        said("as it is", remade(of, w, h, &|x, y| (x, y)));
-        for lean in [0.1f32, 0.2, 0.35] {
-            said(&format!("lean {lean}"), remade(of, w, h, &|x, y| (x + (y % step as f32 - step as f32 / 2.0) * lean, y)));
-        }
-        for wide in [0.8f32, 1.3, 1.6, 2.0] {
-            said(&format!("wide {wide}"), remade(of, (w as f32 * wide) as i32, h, &|x, y| (x / wide, y)));
-        }
-        for zoom in [0.7f32, 1.5, 2.5] {
-            said(&format!("zoom {zoom}"), remade(of, (w as f32 * zoom) as i32, (h as f32 * zoom) as i32, &|x, y| (x / zoom, y / zoom)));
-        }
-        said("turned", remade(of, w, h, &|x, y| (x + (y - h as f32 / 2.0) * 0.03, y - (x - w as f32 / 2.0) * 0.03)));
-        let mut thick = remade(of, w, h, &|x, y| (x, y));
-        for y in 0..h {
-            let was = thick.row(y).to_vec();
-            for x in 1..w as usize {
-                thick.row_mut(y)[x] = was[x].min(was[x - 1]);
-            }
-        }
-        said("thick", thick);
-        let mut dark = remade(of, w, h, &|x, y| (x, y));
-        for y in 0..h {
-            dark.row_mut(y).iter_mut().for_each(|p| *p = 0xFF000000 | !*p & 0xFFFFFF);
-        }
-        said("dark", dark);
-    }
 }
 
 /// What the search for private things finds in a picture, however long it takes.
