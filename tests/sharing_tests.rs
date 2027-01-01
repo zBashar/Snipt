@@ -252,25 +252,24 @@ fn test_hiding() {
         check!(got.areas.iter().any(|r| !r.clip(&line).empty() && r.w() > 90 && r.w() < 220 && r.h() < 40 && r.left > 100));
 
         // a row of ones is easily taken for letters
-        let mut s = Surface::default();
-        s.create(900, 520);
-        s.begin(None);
-        s.fill(&bx(0, 0, 900, 520), 0xFFFFFFFF);
-        let cards = ["Card 4111 1111 1111 1111", "Card 4111 1111 1111 1111 exp 08/29", "Paid with 4111-1111-1111-1111 today"];
-        let spot = |i: usize, k: usize| bx(40, 30 + 80 * (i + 3 * k) as i32, 700, 40);
-        for (k, size) in [15.0, 22.0].into_iter().enumerate() {
-            for (i, card) in cards.iter().enumerate() {
-                s.say(card, &spot(i, k), size, 0xFF222222, Align::Left);
+        let cards = ["Card 4111 1111 1111 1111", "Card 4111 1111 1111 1111 exp 08/29", "Paid with 4111-1111-1111-1111 today", "4111 1111 1111 1111", "5555 5555 5555 4444"];
+        for (size, step) in [(15.0, 34), (22.0, 44)] {
+            let spot = |i: usize| bx(32, 20 + step * i as i32, 800, step);
+            let mut s = Surface::default();
+            s.create(860, 40 + step * (2 * cards.len() + 1) as i32);
+            s.begin(None);
+            s.fill(&bx(0, 0, s.w, s.h), 0xFFFFFFFF);
+            for i in 0..=2 * cards.len() {
+                s.say(if i % 2 == 1 { cards[i / 2] } else { "Revenue grew in every region, up from spring." }, &spot(i), size, 0xFF444444, Align::Left);
             }
-        }
-        s.end();
-        let image = ImageRef::new(s.to_image());
-        println!("  ones: {:?}", snipt::ocr::read_text(&image));
-        let ones = found_in(image).areas;
-        for k in 0..2 {
-            for i in 0..cards.len() {
-                let hidden = ones.iter().any(|r| !r.clip(&spot(i, k)).empty() && r.w() > 100);
-                println!("  \"{}\" {} hidden: {hidden}", cards[i], ["small", "large"][k]);
+            s.end();
+            shot(&s, &format!("ones-{size}"));
+            let image = ImageRef::new(s.to_image());
+            println!("  ones: {:?}", snipt::ocr::read_text(&image));
+            let ones = found_in(image).areas;
+            for (i, card) in cards.iter().enumerate() {
+                let hidden = ones.iter().any(|r| !r.clip(&spot(2 * i + 1)).empty() && r.w() > 100);
+                println!("  {card:?} at {size} hidden: {hidden}");
                 check!(hidden);
             }
         }

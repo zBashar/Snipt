@@ -308,6 +308,7 @@ pub fn swap_test() {
     const ESCAPE: usize = 5; // KEY_ESCAPE in app.rs
     send(main, WM_HOTKEY, ESCAPE, 0);
     check!(overlay_is_open());
+    std::thread::sleep(std::time::Duration::from_millis(750)); // a second one right away is not meant for the capture
     send(main, WM_HOTKEY, ESCAPE, 0);
     check!(!overlay_is_open() && !widget_is_open());
     send(main, WM_HOTKEY, ESCAPE, 0); // one too many does nothing

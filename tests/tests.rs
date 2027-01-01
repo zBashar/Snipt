@@ -556,6 +556,9 @@ fn test_autocopy() {
     rig.overlay.autocopy();
     check!(count() == 5);
     rig.overlay.key_down(ESC, false, false);
+    check!(rig.count() == 0); // pressed twice in a hurry: what was written stays
+    std::thread::sleep(std::time::Duration::from_millis(750));
+    rig.overlay.key_down(ESC, false, false);
     check!(rig.finish() == Finish::Cancel && rig.count() == 1); // closing leaves the last copy where it is
 }
 
