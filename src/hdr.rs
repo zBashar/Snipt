@@ -209,7 +209,7 @@ fn read(monitor: HMONITOR, white: f32) -> Result<Option<Image>> {
     Ok(image)
 }
 
-/// Another way to the same picture, straight from the graphics card the screen hangs on, for when the first one fails.
+/// Another way to the same picture, straight from the graphics card the screen hangs on.
 fn read_duplicate(monitor: HMONITOR, white: f32) -> Result<Option<Image>> {
     let factory = crate::late::dxgi_factory()?;
     unsafe {
@@ -245,7 +245,7 @@ fn read_duplicate(monitor: HMONITOR, white: f32) -> Result<Option<Image>> {
     Ok(None)
 }
 
-/// The ways to read a screen with HDR on, best first.
+/// The ways to read a screen with HDR on.
 const WAYS: [&str; 3] = ["capture", "duplicate", "windows"];
 
 /// The whole of one screen, white as in hdr_white. Nothing when this Windows cannot do it; the caller then keeps what it has.
@@ -271,7 +271,7 @@ pub fn grab_by_capture(monitor: HMONITOR, white: f32, way: usize) -> Option<Imag
 
 /// One way after the other, from the one that worked last time on.
 fn grab_hdr(monitor: HMONITOR, white: f32) -> Option<Image> {
-    static WORKED: AtomicUsize = AtomicUsize::new(0);
+    static WORKED: AtomicUsize = AtomicUsize::new(1); // as exact as the other, and several times quicker
     let first = WORKED.load(Relaxed);
     for way in [first, 1 - first, 2] {
         if way < 2 && white <= 0.0 {
