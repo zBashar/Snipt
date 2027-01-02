@@ -152,26 +152,56 @@ pub fn unseen_test(x: i32, y: i32) -> i32 {
     (seen[0] != 3600 || seen[1] != 0) as i32
 }
 
-/// snipt-tests.exe capture: does the way screens with HDR on are read give the same picture as the ordinary way, on an ordinary screen?
+/// snipt-tests.exe capture: do the ways screens with HDR on are read give the same picture as the ordinary way, on an ordinary screen?
 pub fn capture_test() -> i32 {
     unsafe { _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let screen = screen_at(&screens(), point(0, 0));
-    let start = ticks();
-    let usual = grab_screen(screen.bounds);
-    let between = ticks();
-    let other = snipt::hdr::grab_by_capture(unsafe { MonitorFromPoint(point(screen.bounds.left, screen.bounds.top).win(), MONITOR_DEFAULTTONEAREST) });
-    let end = ticks();
-    let Some(usual) = usual else {
-        println!("capture: no screen to read here");
-        return 0;
-    };
-    let Some(other) = other else {
-        println!("capture: this Windows cannot read the screen that way; screenshots stay as they were");
-        return 0;
-    };
-    let near = |a: Argb, b: Argb| [0, 8, 16].iter().all(|shift| ((a >> shift & 255) as i32 - (b >> shift & 255) as i32).abs() < 3);
-    let same = if other.w == usual.w && other.h == usual.h { usual.px.iter().zip(other.px.iter()).filter(|(a, b)| near(**a, **b)).count() } else { 0 };
-    let count = usual.px.len();
-    println!("capture: {} x {} against {} x {}, {:.2}% of the pixels the same, {} ms the usual way, {} ms this way", usual.w, usual.h, other.w, other.h, same as f64 * 100.0 / count as f64, between - start, end - between);
-    (same < count * 98 / 100) as i32
+    let monitor = unsafe { MonitorFromPoint(point(screen.bounds.left, screen.bounds.top).win(), MONITOR_DEFAULTTONEAREST) };
+    let mut wrong = 0;
+    for (way, name) in ["full range of light", "straight from the graphics card", "colours by Windows"].into_iter().enumerate() {
+        let start = ticks();
+        let Some(usual) = grab_screen(screen.bounds) else {
+            println!("capture: no screen to read here");
+            return 0;
+        };
+        let between = ticks();
+        let other = snipt::hdr::grab_by_capture(monitor, 1.0, way); // white is 1 where HDR is off
+        let end = ticks();
+        let Some(other) = other else {
+            println!("capture, {name}: this Windows cannot read the screen that way");
+            continue;
+        };
+        let near = |a: Argb, b: Argb| [0, 8, 16].iter().all(|shift| ((a >> shift & 255) as i32 - (b >> shift & 255) as i32).abs() < 3);
+        let same = if other.w == usual.w && other.h == usual.h { usual.px.iter().zip(other.px.iter()).filter(|(a, b)| near(**a, **b)).count() } else { 0 };
+        let count = usual.px.len();
+        println!("capture, {name}: {} x {} against {} x {}, {:.2}% of the pixels the same, {} ms the usual way, {} ms this way", usual.w, usual.h, other.w, other.h, same as f64 * 100.0 / count as f64, between - start, end - between);
+        wrong |= (same < count * 98 / 100) as i32;
+    }
+    wrong
+}
+
+/// Screens with HDR on hand over light, not colours. Every colour a program draws must come back as it was, however bright
+/// Windows shows white there.
+pub fn test_hdr() {
+    fn half(v: f32) -> u16 {
+        if v < 1.0 / 16384.0 {
+            return (v * 16_777_216.0).round() as u16;
+        }
+        let power = v.log2().floor() as i32;
+        ((power + 15) as u16) * 1024 + ((v / 2f32.powi(power) - 1.0) * 1024.0).round() as u16
+    }
+    fn light(c: u32) -> f32 {
+        let v = c as f32 / 255.0;
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    }
+    for white in [1.0, 2.5, 3.0, 6.0] {
+        let dimmer = snipt::hdr::Dimmer::new(white); // 80, 200, 240 and 480 nits
+        let ours = |r: u32, g: u32, b: u32| dimmer.colour([r, g, b].map(|c| half(light(c) * white)));
+        check!((0..256).all(|c| ours(c, c, c) == 0xFF000000 | c << 16 | c << 8 | c));
+        check!(ours(217, 119, 87) == 0xFFD97757 && ours(250, 251, 252) == 0xFFFAFBFC);
+        check!(dimmer.colour([half(white * 4.0); 3]) == 0xFFFFFFFF); // an HDR film's brightest white
+        let orange = dimmer.colour([half(white * 4.0), half(white * 2.0), half(white * 0.4)]); // keeps its colour
+        check!(orange >> 16 & 255 == 255 && (180..196).contains(&(orange >> 8 & 255)) && (orange & 255) < 100);
+        check!(dimmer.colour([half(0.2 * white) | 0x8000, 0, 0]) == 0xFF000000); // light below nothing: a colour outside the ordinary ones
+    }
 }

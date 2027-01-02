@@ -1985,6 +1985,7 @@ fn main() {
             settings().copy_right_away = false; // most of what follows is about the tools
             test_stitching();
             test_sound();
+            video_tests::test_hdr();
             test_pieces();
             test_overlay();
             test_modes();
