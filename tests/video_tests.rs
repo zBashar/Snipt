@@ -175,6 +175,13 @@ pub fn capture_test() -> i32 {
         let same = if other.w == usual.w && other.h == usual.h { usual.px.iter().zip(other.px.iter()).filter(|(a, b)| near(**a, **b)).count() } else { 0 };
         let count = usual.px.len();
         println!("capture, {name}: {} x {} against {} x {}, {:.2}% of the pixels the same, {} ms the usual way, {} ms this way", usual.w, usual.h, other.w, other.h, same as f64 * 100.0 / count as f64, between - start, end - between);
+        if other.px.len() == count {
+            // where they differ and how, to tell a moved window from a wrong colour
+            let off: Vec<usize> = (0..count).filter(|i| !near(usual.px[*i], other.px[*i])).collect();
+            for i in off.iter().step_by((off.len() / 8).max(1)) {
+                println!("  at {}, {}: {:06X} came out as {:06X}", i % usual.w as usize, i / usual.w as usize, usual.px[*i] & 0xFFFFFF, other.px[*i] & 0xFFFFFF);
+            }
+        }
         wrong |= (same < count * 98 / 100) as i32;
     }
     wrong
